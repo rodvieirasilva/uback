@@ -138,6 +138,8 @@ class BackupController extends ChangeNotifier {
       BackupLimitType.files => BackupLimit(maxFiles: limitValue > 0 ? limitValue : 1),
       BackupLimitType.megabytes =>
         BackupLimit(maxBytes: (limitValue > 0 ? limitValue : 1) * 1024 * 1024),
+      BackupLimitType.recentDays =>
+        BackupLimit(recentDays: limitValue > 0 ? limitValue : 30),
     };
   }
 
@@ -226,6 +228,9 @@ class BackupController extends ChangeNotifier {
       nextVal = 100;
     } else if (type == BackupLimitType.megabytes && nextVal <= 0) {
       nextVal = 500;
+    } else if (type == BackupLimitType.recentDays &&
+        (_settings.lastLimitType != BackupLimitType.recentDays || nextVal <= 0)) {
+      nextVal = 30;
     }
     await _persistSession(
       _settings.copyWith(lastLimitType: type, lastLimitValue: nextVal),
@@ -552,6 +557,18 @@ class BackupController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      // Pull remote `.uback/state.json` before discovery so fresh installs merge
+      // Telegram & WhatsApp watermarks before exporting any deltas.
+      if (_bridge is MethodChannelNativeBridge) {
+        final enabledDests = _settings.enabledSmbDestinations;
+        final syncTarget =
+            enabledDests.isNotEmpty ? enabledDests.first.toAppSettings(_settings) : _settings;
+        await MethodChannelNativeBridge.syncRemoteState(
+          settings: syncTarget,
+          deviceFolder: resolvedDeviceFolder,
+        );
+      }
+
       final planned = await _exporter.discoverItems(limit: currentLimit);
 
       if (planned.isEmpty) {

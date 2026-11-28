@@ -265,4 +265,20 @@ class MethodChannelNativeBridge implements NativeBackupBridge {
       'message': raw?['message']?.toString() ?? 'Unknown status',
     };
   }
+
+  /// Best-effort pre-discovery sync of `{basePath}/{device}/.uback/state.json`
+  /// so a freshly reinstalled app pulls remote watermarks before exporting deltas.
+  static Future<void> syncRemoteState({
+    required AppSettings settings,
+    required String deviceFolder,
+  }) async {
+    try {
+      await _methodChannel.invokeMethod<bool>('syncRemoteState', {
+        'smbConfig': settings.toSmbMap(),
+        'deviceFolder': deviceFolder,
+      });
+    } catch (_) {
+      // Non-fatal: widget tests and offline starts skip remote state sync cleanly.
+    }
+  }
 }

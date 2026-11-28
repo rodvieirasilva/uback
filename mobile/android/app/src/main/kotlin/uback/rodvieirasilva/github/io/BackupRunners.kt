@@ -52,6 +52,7 @@ object BackupRunners {
             cb.onFatalError("S3 Connection", msg)
             return
         }
+        RemoteStateSync.pullAndMergeFromS3(context, s3Cfg, request.deviceFolder)
         val zone = ZoneId.systemDefault()
         for (item in request.items) {
             if (BackupSessionBus.cancelRequested.get()) {
@@ -77,6 +78,11 @@ object BackupRunners {
                     isCancelled = { BackupSessionBus.cancelRequested.get() },
                 )
                 finalizeVerifiedItem(context, request.mode, item)
+                if ((!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) ||
+                    item.id.startsWith("telegram_delta_")
+                ) {
+                    RemoteStateSync.pushStateToS3(context, s3Cfg, request.deviceFolder)
+                }
                 cb.onItemVerified(item, outcome.skipped)
             } catch (_: InterruptedException) {
                 cb.onCancelled(item.fileName)

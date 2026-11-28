@@ -1,10 +1,18 @@
 import 'media_exporter.dart';
 
 /// Orders discovered items globally oldest-first across ALL enabled sources and
-/// applies optional file-count or byte-size batch limits.
+/// applies optional file-count, byte-size, or recent-days batch limits.
 abstract final class BackupPlanner {
   static int _compareOldestFirst(BackupItem a, BackupItem b) {
     final cmpDate = a.createdAt.compareTo(b.createdAt);
+    if (cmpDate != 0) return cmpDate;
+    final cmpName = a.fileName.compareTo(b.fileName);
+    if (cmpName != 0) return cmpName;
+    return a.id.compareTo(b.id);
+  }
+
+  static int _compareNewestFirst(BackupItem a, BackupItem b) {
+    final cmpDate = b.createdAt.compareTo(a.createdAt);
     if (cmpDate != 0) return cmpDate;
     final cmpName = a.fileName.compareTo(b.fileName);
     if (cmpName != 0) return cmpName;
@@ -19,6 +27,7 @@ abstract final class BackupPlanner {
   static List<BackupItem> planAcrossSources(
     Map<String, List<BackupItem>> itemsBySource, {
     BackupLimit? limit,
+    DateTime? now,
   }) {
     final perSourceCap = limit?.maxFiles;
     final merged = <BackupItem>[];
@@ -32,17 +41,30 @@ abstract final class BackupPlanner {
       }
     }
 
-    return plan(merged, limit: limit);
+    return plan(merged, limit: limit, now: now);
   }
 
-  static List<BackupItem> plan(List<BackupItem> items, {BackupLimit? limit}) {
-    final sorted = List<BackupItem>.of(items)..sort(_compareOldestFirst);
-
+  static List<BackupItem> plan(
+    List<BackupItem> items, {
+    BackupLimit? limit,
+    DateTime? now,
+  }) {
     if (limit == null || limit.isUnlimited) {
-      return sorted;
+      return List<BackupItem>.of(items)..sort(_compareOldestFirst);
     }
 
-    var result = sorted;
+    if (limit.recentDays != null) {
+      final days = limit.recentDays!;
+      if (days <= 0) return const [];
+      final cutoff = (now ?? DateTime.now()).subtract(Duration(days: days));
+      final recent = items
+          .where((item) => item.isSnapshot || !item.createdAt.isBefore(cutoff))
+          .toList()
+        ..sort(_compareNewestFirst);
+      return recent;
+    }
+
+    var result = List<BackupItem>.of(items)..sort(_compareOldestFirst);
 
     if (limit.maxFiles != null) {
       final cap = limit.maxFiles!;

@@ -320,6 +320,7 @@ class AppSettingsRepository {
         'all' => BackupLimitType.all,
         'files' => BackupLimitType.files,
         'megabytes' => BackupLimitType.megabytes,
+        'recentDays' => BackupLimitType.recentDays,
         _ => fallback,
       };
 

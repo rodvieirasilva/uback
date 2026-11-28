@@ -9,6 +9,7 @@ abstract final class AppTestKeys {
   static const String limitAllId = 'limit_all_btn';
   static const String limitFilesId = 'limit_files_btn';
   static const String limitMbId = 'limit_mb_btn';
+  static const String limitRecentDaysId = 'limit_recent_days_btn';
   static const String limitValueInputId = 'limit_value_input';
   static const String startBackupId = 'start_backup_btn';
   static const String continueBackupId = 'continue_backup_btn';
@@ -98,6 +99,7 @@ abstract final class AppTestKeys {
   static const ValueKey<String> limitAll = ValueKey(limitAllId);
   static const ValueKey<String> limitFiles = ValueKey(limitFilesId);
   static const ValueKey<String> limitMb = ValueKey(limitMbId);
+  static const ValueKey<String> limitRecentDays = ValueKey(limitRecentDaysId);
   static const ValueKey<String> limitValueInput = ValueKey(limitValueInputId);
   static const ValueKey<String> startBackup = ValueKey(startBackupId);
   static const ValueKey<String> continueBackup = ValueKey(continueBackupId);

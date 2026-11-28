@@ -264,6 +264,9 @@ class BackupForegroundService : Service() {
 
         val total = request.items.size
         val totalBytes = request.items.sumOf { it.sizeBytes }
+        val runStartedAtMs = System.currentTimeMillis()
+        val runSources = request.items.map { it.sourceFolder }.distinct().sorted()
+        var finalRunStatus = "completed"
         var transferred = 0
         var skipped = 0
         var failed = 0
@@ -442,6 +445,29 @@ class BackupForegroundService : Service() {
 
         emitProgress(state = "running", stage = "connecting", currentFile = "")
 
+        fun recordExecutionSummary(status: String) {
+            finalRunStatus = status
+            val finishedAtMs = System.currentTimeMillis()
+            RemoteStateSync.recordExecution(
+                applicationContext,
+                RemoteStateSync.ExecutionSummary(
+                    startedAtMs = runStartedAtMs,
+                    finishedAtMs = finishedAtMs,
+                    durationMs = currentElapsedMs(),
+                    mode = request.mode,
+                    destinationType = request.destinationType,
+                    status = status,
+                    totalItems = total,
+                    transferred = transferred,
+                    skipped = skipped,
+                    failed = failed,
+                    bytesTransferred = completedBytes,
+                    errorCount = errors.size,
+                    sources = runSources,
+                ),
+            )
+        }
+
         val runnerCallbacks = BackupRunners.RunnerCallbacks(
             onItemVerified = { item, wasSkipped ->
                 if (wasSkipped) skipped++ else transferred++
@@ -459,13 +485,16 @@ class BackupForegroundService : Service() {
             onResetFileTimer = { size -> resetFileTimer(size) },
             onFatalError = { fileName, msg ->
                 errors.add(mapOf("fileName" to fileName, "message" to msg))
+                recordExecutionSummary("error")
                 emitProgress(state = "error", stage = "error", currentFile = "")
             },
             onCancelled = { fileName ->
+                recordExecutionSummary("cancelled")
                 emitProgress(state = "cancelled", stage = "cancelled", currentFile = fileName)
             },
             onCompleted = {
                 val finalState = if (failed > 0) "error" else "completed"
+                recordExecutionSummary(finalState)
                 emitProgress(state = finalState, stage = finalState, currentFile = "")
             },
             onTouchActivity = {},
@@ -473,6 +502,7 @@ class BackupForegroundService : Service() {
 
         if (request.destinationType == "s3" && request.s3Config != null) {
             BackupRunners.runS3Backup(applicationContext, request, request.s3Config, runnerCallbacks)
+            RemoteStateSync.pushStateToS3(applicationContext, request.s3Config, request.deviceFolder)
             return
         }
 
@@ -503,12 +533,15 @@ class BackupForegroundService : Service() {
                 }
             }
         }
+        var smbConnected = false
+        var executionRecorded = false
         try {
             var lastConnectErr: Throwable? = null
             for (attempt in 1..3) {
                 try {
                     smbClient.reconnect()
                     lastConnectErr = null
+                    smbConnected = true
                     break
                 } catch (e: Throwable) {
                     lastConnectErr = e
@@ -518,6 +551,12 @@ class BackupForegroundService : Service() {
             }
             if (lastConnectErr != null) throw lastConnectErr
             val zone = ZoneId.systemDefault()
+            RemoteStateSync.pullAndMergeFromSmb(
+                context = applicationContext,
+                smbClient = smbClient,
+                basePath = request.smbConfig.basePath,
+                deviceFolder = request.deviceFolder,
+            )
             val sequentialItems = BackupRunners.runParallelSmbSmallFiles(
                 context = applicationContext,
                 request = request,
@@ -541,10 +580,12 @@ class BackupForegroundService : Service() {
                 try {
                     pauseGate()
                 } catch (_: InterruptedException) {
+                    finalRunStatus = "cancelled"
                     emitProgress(state = "cancelled", stage = "cancelled", currentFile = item.fileName)
                     return
                 }
                 if (BackupSessionBus.cancelRequested.get()) {
+                    finalRunStatus = "cancelled"
                     emitProgress(state = "cancelled", stage = "cancelled", currentFile = item.fileName)
                     return
                 }
@@ -608,15 +649,26 @@ class BackupForegroundService : Service() {
                     )
 
                     // Commit incremental WhatsApp/Telegram delta watermark STRICTLY AFTER verified upload.
+                    var deltaCommitted = false
                     if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
                         WhatsAppDeltaState.commitWatermark(
                             applicationContext,
                             item.deltaScope,
                             item.deltaMaxRowId,
                         )
+                        deltaCommitted = true
                     }
                     if (item.id.startsWith("telegram_delta_")) {
                         TelegramDeltaExporter.commitWatermark(applicationContext, item.id)
+                        deltaCommitted = true
+                    }
+                    if (deltaCommitted) {
+                        RemoteStateSync.pushStateToSmb(
+                            context = applicationContext,
+                            smbClient = smbClient,
+                            basePath = request.smbConfig.basePath,
+                            deviceFolder = request.deviceFolder,
+                        )
                     }
 
                     // Snapshot & delta temp files live in app cache — always remove temp file after verified upload,
@@ -658,6 +710,7 @@ class BackupForegroundService : Service() {
                     completedBytes += item.sizeBytes
                     emitProgress(state = "running", stage = "verified", currentFile = item.fileName)
                 } catch (_: InterruptedException) {
+                    finalRunStatus = "cancelled"
                     emitProgress(state = "cancelled", stage = "cancelled", currentFile = item.fileName)
                     return
                 } catch (e: Throwable) {
@@ -674,9 +727,19 @@ class BackupForegroundService : Service() {
                 }
             }
 
+            finalRunStatus = if (failed > 0) "error" else "completed"
+            recordExecutionSummary(finalRunStatus)
+            executionRecorded = true
+            RemoteStateSync.pushStateToSmb(
+                context = applicationContext,
+                smbClient = smbClient,
+                basePath = request.smbConfig.basePath,
+                deviceFolder = request.deviceFolder,
+            )
             emitProgress(state = "completed", stage = "completed", currentFile = "")
         } catch (e: Throwable) {
             android.util.Log.e("UBack", "Fatal SMB backup session error", e)
+            finalRunStatus = "error"
             errors.add(
                 mapOf(
                     "fileName" to "SMB Connection",
@@ -686,6 +749,17 @@ class BackupForegroundService : Service() {
             emitProgress(state = "error", stage = "error", currentFile = "")
         } finally {
             watchdogJob.cancel()
+            if (!executionRecorded) {
+                recordExecutionSummary(finalRunStatus)
+                if (smbConnected) {
+                    RemoteStateSync.pushStateToSmb(
+                        context = applicationContext,
+                        smbClient = smbClient,
+                        basePath = request.smbConfig.basePath,
+                        deviceFolder = request.deviceFolder,
+                    )
+                }
+            }
             runCatching { smbClient.close() }
         }
     }

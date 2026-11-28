@@ -1,14 +1,15 @@
 enum BackupMode { copy, crop }
 
-enum BackupLimitType { all, files, megabytes }
+enum BackupLimitType { all, files, megabytes, recentDays }
 
 class BackupLimit {
   final int? maxFiles;
   final int? maxBytes;
+  final int? recentDays;
 
-  const BackupLimit({this.maxFiles, this.maxBytes});
+  const BackupLimit({this.maxFiles, this.maxBytes, this.recentDays});
 
-  bool get isUnlimited => maxFiles == null && maxBytes == null;
+  bool get isUnlimited => maxFiles == null && maxBytes == null && recentDays == null;
 }
 
 class BackupItem {

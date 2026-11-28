@@ -123,13 +123,13 @@ object WhatsAppDeltaExporter {
             if (!dir.exists() || !dir.isDirectory) continue
             val files = dir.listFiles { f ->
                 f.isFile && f.length() > 48L && f.name.endsWith(".crypt15", ignoreCase = true) &&
-                    f.name.startsWith("msgstore", ignoreCase = true)
+                    f.name.startsWith("msgstore", ignoreCase = true) &&
+                    !f.name.startsWith("msgstore-increment", ignoreCase = true)
             } ?: continue
             candidates.addAll(files)
         }
         if (candidates.isEmpty()) return null
-        // Prefer canonical `msgstore.db.crypt15` when present, else newest dated backup.
-        candidates.firstOrNull { it.name.equals("msgstore.db.crypt15", ignoreCase = true) }?.let { return it }
+        // Always pick the newest full msgstore .crypt15 backup (canonical or dated).
         return candidates.maxByOrNull { it.lastModified() }
     }
 

@@ -292,6 +292,46 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            "syncRemoteState" -> {
+                val smbMap = call.argument<Map<*, *>>("smbConfig")
+                val deviceFolder = call.argument<String>("deviceFolder") ?: "android"
+                if (smbMap == null) {
+                    result.success(false)
+                    return
+                }
+                val destType = smbMap["destinationType"] as? String ?: "smb_nas"
+                scope.launch {
+                    val synced = withContext(Dispatchers.IO) {
+                        runCatching {
+                            if (destType == "s3") {
+                                val s3Cfg = S3BackupClient.S3Config(
+                                    endpoint = smbMap["host"] as? String ?: "",
+                                    region = smbMap["domain"] as? String ?: "us-east-1",
+                                    bucket = smbMap["share"] as? String ?: "",
+                                    prefix = smbMap["basePath"] as? String ?: "",
+                                    accessKey = smbMap["username"] as? String ?: "",
+                                    secretKey = smbMap["password"] as? String ?: "",
+                                )
+                                RemoteStateSync.pullAndMergeFromS3(applicationContext, s3Cfg, deviceFolder)
+                            } else {
+                                val smbConfig = SmbConnectionConfig.fromMap(smbMap)
+                                SmbTransferClient(smbConfig).use { client ->
+                                    client.reconnect()
+                                    RemoteStateSync.pullAndMergeFromSmb(
+                                        context = applicationContext,
+                                        smbClient = client,
+                                        basePath = smbConfig.basePath,
+                                        deviceFolder = deviceFolder,
+                                    )
+                                }
+                            }
+                            true
+                        }.getOrDefault(false)
+                    }
+                    result.success(synced)
+                }
+            }
+
             "startBackup" -> {
                 if (BackupSessionBus.isRunning.get()) {
                     result.error("ALREADY_RUNNING", "Backup is already running", null)

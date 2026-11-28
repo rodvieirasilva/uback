@@ -829,6 +829,86 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
         client = null
     }
 
+    /**
+     * Reads a small remote file (such as `.uback/state.json`) into memory, or returns `null` if absent.
+     * Uses explicit offset-bounded reads so Impacket / Samba / Windows SMB2 servers never hit EOF quirks.
+     */
+    fun readSmallFileBytes(remoteRelPath: String, maxBytes: Int = 2 * 1024 * 1024): ByteArray? {
+        val activeShare = ensureConnected()
+        val normPath = normalizeSmbPath(remoteRelPath)
+        if (!safeFileExists(activeShare, normPath)) return null
+        val size = getRemoteFileSize(activeShare, normPath)
+        if (size <= 0L || size > maxBytes.toLong()) return null
+        val out = ByteArray(size.toInt())
+        activeShare.openFile(
+            normPath,
+            EnumSet.of(AccessMask.GENERIC_READ),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            null,
+        ).use { f ->
+            var offset = 0
+            while (offset < out.size) {
+                val toRead = minOf(64 * 1024, out.size - offset)
+                val n = f.read(out, offset.toLong(), offset, toRead)
+                if (n <= 0) break
+                offset += n
+            }
+            if (offset != out.size) return null
+        }
+        return out
+    }
+
+    /**
+     * Atomically writes and SHA-256 read-back verifies a small metadata file (such as `.uback/state.json`),
+     * overwriting the previous version in-place via `.uback.tmp` -> atomic rename.
+     */
+    fun writeSmallFileVerified(remoteDirRel: String, fileName: String, bytes: ByteArray) {
+        val activeShare = ensureConnected()
+        val normDir = normalizeSmbPath(remoteDirRel)
+        ensureDirectories(activeShare, normDir)
+        val targetPath = if (normDir.isEmpty()) fileName else "$normDir\\$fileName"
+        val tmpPath = "$targetPath.uback.tmp"
+        val expectedSha = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+
+        activeShare.openFile(
+            tmpPath,
+            EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.DELETE),
+            EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OVERWRITE_IF,
+            EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
+        ).use { remoteFile ->
+            var offset = 0
+            while (offset < bytes.size) {
+                val chunk = minOf(64 * 1024, bytes.size - offset)
+                remoteFile.write(bytes, offset.toLong(), offset, chunk)
+                offset += chunk
+            }
+        }
+
+        val remoteSha = computeRemoteSha256(
+            share = activeShare,
+            remotePath = tmpPath,
+            expectedSize = bytes.size.toLong(),
+            bufferSize = MIN_BUFFER_SIZE,
+            onFileBytesProgress = { _, _, _ -> },
+            isCancelled = { false },
+            waitIfPaused = {},
+        )
+        if (!remoteSha.equals(expectedSha, ignoreCase = true)) {
+            runCatching { activeShare.rm(tmpPath) }
+            throw IllegalStateException("SHA-256 mismatch writing $targetPath")
+        }
+
+        if (safeFileExists(activeShare, targetPath)) {
+            runCatching { activeShare.rm(targetPath) }
+        }
+        renameRemoteFile(activeShare, tmpPath, targetPath)
+        dirCache.remove(normDir)
+    }
+
     override fun close() {
         closeConnectionOnly()
         ensuredDirs.clear()

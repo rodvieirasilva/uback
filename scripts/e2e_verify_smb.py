@@ -112,6 +112,32 @@ def verify_whatsapp_sqlite_delta(dest_root: Path) -> None:
     )
 
 
+def verify_remote_state(dest_root: Path) -> None:
+    state_file = dest_root / ".uback" / "state.json"
+    if not state_file.exists():
+        raise SystemExit(f"FAIL: Expected remote state file missing: {state_file}")
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    if state.get("schemaVersion", 0) < 2:
+        raise SystemExit(f"FAIL: Unexpected state.json schemaVersion: {state.get('schemaVersion')}")
+    device = state.get("device") or {}
+    if not device.get("deviceFolder"):
+        raise SystemExit(f"FAIL: state.json missing device.deviceFolder: {device}")
+    totals = state.get("totals") or {}
+    if totals.get("totalRuns", 0) < 1 or totals.get("totalFilesTransferred", 0) < 1:
+        raise SystemExit(f"FAIL: state.json missing execution totals: {totals}")
+    recent = state.get("recentExecutions") or []
+    if not recent or not state.get("lastExecution"):
+        raise SystemExit(f"FAIL: state.json missing recentExecutions/lastExecution: {state}")
+    wa = state.get("whatsapp") or {}
+    if wa.get("last_row_id_whatsapp") != 3:
+        raise SystemExit(f"FAIL: state.json whatsapp watermark expected 3, got {wa}")
+    print(
+        f"OK SMB remote state verified: .uback/state.json "
+        f"(runs={totals['totalRuns']}, transferred={totals['totalFilesTransferred']}, "
+        f"wa_wm={wa['last_row_id_whatsapp']}, history={len(recent)})"
+    )
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(f"Usage: {sys.argv[0]} <device_smb_root> <seed_dir>", file=sys.stderr)
@@ -136,6 +162,7 @@ def main() -> int:
 
     verify_snapshots(dest_root)
     verify_whatsapp_sqlite_delta(dest_root)
+    verify_remote_state(dest_root)
 
     leftovers = list(dest_root.rglob("*.uback.tmp"))
     if leftovers:

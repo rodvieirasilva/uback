@@ -29,7 +29,9 @@ class BatchLimitSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'BATCH LIMIT (OLDEST FILES FIRST)',
+          limitType == BackupLimitType.recentDays
+              ? 'BATCH LIMIT (MOST RECENT FIRST)'
+              : 'BATCH LIMIT (OLDEST FILES FIRST)',
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: cs.onSurfaceVariant,
                 letterSpacing: 1.0,
@@ -67,6 +69,15 @@ class BatchLimitSelector extends StatelessWidget {
                 onSelected: enabled ? (_) => onSelectType(BackupLimitType.megabytes) : null,
               ),
             ),
+            withTestId(
+              AppTestKeys.limitRecentDaysId,
+              child: ChoiceChip(
+                key: AppTestKeys.limitRecentDays,
+                label: const Text('Recent X days'),
+                selected: limitType == BackupLimitType.recentDays,
+                onSelected: enabled ? (_) => onSelectType(BackupLimitType.recentDays) : null,
+              ),
+            ),
           ],
         ),
         if (limitType != BackupLimitType.all) ...[
@@ -81,10 +92,18 @@ class BatchLimitSelector extends StatelessWidget {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
-                labelText: limitType == BackupLimitType.files
-                    ? 'Number of oldest files'
-                    : 'Max batch size (MB)',
-                suffixText: limitType == BackupLimitType.files ? 'files' : 'MB',
+                labelText: switch (limitType) {
+                  BackupLimitType.files => 'Number of oldest files',
+                  BackupLimitType.megabytes => 'Max batch size (MB)',
+                  BackupLimitType.recentDays => 'Most recent days (e.g. 7 or 30)',
+                  BackupLimitType.all => '',
+                },
+                suffixText: switch (limitType) {
+                  BackupLimitType.files => 'files',
+                  BackupLimitType.megabytes => 'MB',
+                  BackupLimitType.recentDays => 'days',
+                  BackupLimitType.all => '',
+                },
               ),
               onChanged: (val) {
                 final parsed = int.tryParse(val);

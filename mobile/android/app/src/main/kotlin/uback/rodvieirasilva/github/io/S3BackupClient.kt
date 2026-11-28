@@ -78,6 +78,42 @@ object S3BackupClient {
         return if (p.isEmpty()) cleanRel else "$p/$cleanRel"
     }
 
+    fun readSmallObjectBytes(
+        cfg: S3Config,
+        relativePath: String,
+        maxBytes: Int = 2 * 1024 * 1024,
+    ): ByteArray? {
+        return try {
+            val key = buildObjectKey(cfg, relativePath)
+            val encodedPath = "/${cfg.normalizedBucket()}/${encodePathSegments(key)}"
+            val conn = openSignedConnection(
+                cfg = cfg,
+                method = "GET",
+                canonicalUri = encodedPath,
+                payloadSha256 = sha256Hex(ByteArray(0)),
+            )
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) return null
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                conn.inputStream.use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        if (out.size() + n > maxBytes) return null
+                        out.write(buf, 0, n)
+                    }
+                }
+                out.toByteArray()
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun uploadAndVerify(
         cfg: S3Config,
         localFile: File,
