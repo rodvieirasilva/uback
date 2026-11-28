@@ -121,7 +121,7 @@ def main() -> int:
             serial,
             resource_id="open_settings_btn",
             content_desc="Settings",
-            timeout_sec=35.0,
+            timeout_sec=60.0,
         )
         time.sleep(0.8)
         screencap(serial, out_dir / f"home-{theme_name}.png")
