@@ -32,6 +32,8 @@ class ScheduleConfigTest {
                     remoteSubpath = "drone",
                     includePatterns = listOf("*.mp4"),
                     mediaKinds = setOf("video"),
+                    rootBacked = true,
+                    includeHidden = true,
                 ),
             ),
         )

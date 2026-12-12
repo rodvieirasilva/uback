@@ -70,6 +70,9 @@ object MediaDiscovery {
     ): List<DiscoveredMediaItem> {
         if (enabledSources.isEmpty()) return emptyList()
 
+        // Root-only folders (services under /data/adb) are copied into the app cache first.
+        val staging = RootStaging.stage(context, customFolders)
+        val scanFolders = staging.folders
         val seenPaths = HashSet<String>()
         val collected = mutableListOf<DiscoveredMediaItem>()
 
@@ -78,7 +81,7 @@ object MediaDiscovery {
             collectionUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             mediaKind = "image",
             enabledSources = enabledSources,
-            customFolders = customFolders,
+            customFolders = scanFolders,
             seenPaths = seenPaths,
             out = collected,
         )
@@ -87,7 +90,7 @@ object MediaDiscovery {
             collectionUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             mediaKind = "video",
             enabledSources = enabledSources,
-            customFolders = customFolders,
+            customFolders = scanFolders,
             seenPaths = seenPaths,
             out = collected,
         )
@@ -96,13 +99,19 @@ object MediaDiscovery {
             collectionUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             mediaKind = "audio",
             enabledSources = enabledSources,
-            customFolders = customFolders,
+            customFolders = scanFolders,
             seenPaths = seenPaths,
             out = collected,
         )
 
         // Direct filesystem scan for .nomedia directories, Documents, Downloads, RAW, Telegram, Custom folders.
-        scanDirectRoots(enabledSources, customFolders, seenPaths, collected)
+        scanDirectRoots(
+            enabledSources = enabledSources,
+            customFolders = scanFolders,
+            seenPaths = seenPaths,
+            out = collected,
+            stagedRoots = staging.stagedRoots,
+        )
 
         // Read-only device snapshot exports (Contacts / SMS / Call Logs) if enabled.
         collected.addAll(SnapshotExporter.exportEnabledSnapshots(context, enabledSources))
@@ -162,6 +171,13 @@ object MediaDiscovery {
         result.putAll(SnapshotExporter.estimateStats(context))
         result.putAll(WhatsAppDeltaExporter.estimateStats(context, whatsappKey))
         result.putAll(TelegramDeltaExporter.estimateStats(context))
+        for (folder in customFolders.filter { it.rootBacked }) {
+            result[folder.id] = mapOf(
+                "count" to 0,
+                "totalBytes" to 0L,
+                "statusNote" to "Root folder · staged during backup",
+            )
+        }
         return result
     }
 
@@ -240,9 +256,13 @@ object MediaDiscovery {
         customFolders: List<CustomFolderSpec>,
         seenPaths: HashSet<String>,
         out: MutableList<DiscoveredMediaItem>,
+        stagedRoots: List<String> = emptyList(),
     ) {
         for (root in MediaSourceClassifier.directScanRoots(customFolders)) {
-            walkFiles(root) { file ->
+            val includeHidden = customFolders
+                .firstOrNull { rootMatches(it, root) }
+                ?.includeHidden == true
+            walkFiles(root, includeHidden) { file ->
                 val kind = MediaSourceClassifier.fileKindFromPath(file.name, null)
                 val classified = MediaSourceClassifier.classify(null, file.absolutePath, kind, customFolders) ?: return@walkFiles
                 if (!customFolderAccepts(customFolders, classified.sourceId, file.name, kind)) return@walkFiles
@@ -265,10 +285,21 @@ object MediaDiscovery {
                         createdAtMs = createdAtMs,
                         mimeType = MediaSourceClassifier.mimeTypeFor(file.name, kind),
                         isReadOnly = classified.sourceId in MediaSourceClassifier.READ_ONLY_SOURCE_IDS,
+                        // Staged root copies are temp files: delete after verified upload.
+                        isSnapshot = stagedRoots.any {
+                            file.absolutePath.startsWith("$it${File.separator}")
+                        },
                     ),
                 )
             }
         }
+    }
+
+    private fun rootMatches(spec: CustomFolderSpec, root: File): Boolean {
+        val specRoot = File(spec.relativePath).let {
+            if (it.isAbsolute) it else File(android.os.Environment.getExternalStorageDirectory(), spec.relativePath)
+        }
+        return runCatching { specRoot.canonicalPath == root.canonicalPath }.getOrDefault(false)
     }
 
     private fun customFolderAccepts(
@@ -283,12 +314,12 @@ object MediaDiscovery {
         return spec.accepts(fileName)
     }
 
-    private fun walkFiles(dir: File, onFile: (File) -> Unit) {
+    private fun walkFiles(dir: File, includeHidden: Boolean = false, onFile: (File) -> Unit) {
         val children = dir.listFiles() ?: return
         for (child in children) {
-            if (child.name.startsWith(".")) continue
+            if (!includeHidden && child.name.startsWith(".")) continue
             if (child.isDirectory) {
-                walkFiles(child, onFile)
+                walkFiles(child, includeHidden, onFile)
             } else if (child.isFile) {
                 onFile(child)
             }

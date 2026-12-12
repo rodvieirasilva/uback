@@ -157,6 +157,8 @@ Almost every backup option is a folder with a path, so `[sources]` can describe 
 Exporter kinds: `folder`, `file`, `whatsapp`, `telegram`, and `app` (any app-specific native source).
 Groups are declared once under `[sources.groups.<id>]` (nested through `parent`) and exporters
 reference them by id, so the config is a real tree instead of repeating group names on every leaf.
+Folder exporters can also set `root = true` for root-only paths (staged through `su` at backup
+time, e.g. `/data/adb` service data) and `include_hidden = true` for dot-files like `.env`/`.ssh`.
 Omit `[sources]` to keep the built-in tree. See `config.example.toml` for the full schema.
 
 ### 3. Common Tasks

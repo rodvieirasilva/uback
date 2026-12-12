@@ -14,6 +14,10 @@ data class CustomFolderSpec(
     val remoteSubpath: String,
     val includePatterns: List<String> = emptyList(),
     val mediaKinds: Set<String> = emptySet(),
+    /** Root-only path (e.g. `/data/adb/<service>`), staged through `su` before discovery. */
+    val rootBacked: Boolean = false,
+    /** Include dot-files/dot-folders (e.g. `.env`, `.ssh`) while walking this folder. */
+    val includeHidden: Boolean = false,
 ) {
     val normalizedRelativePath: String = relativePath
         .replace('\\', '/')
@@ -83,6 +87,8 @@ data class CustomFolderSpec(
                 remoteSubpath = remoteSubpath.ifEmpty { "custom/$slug" },
                 includePatterns = patterns,
                 mediaKinds = kinds,
+                rootBacked = map["rootBacked"] == true,
+                includeHidden = map["includeHidden"] == true,
             )
         }
     }
@@ -420,7 +426,10 @@ object MediaSourceClassifier {
         )
         val allPaths = builtInPaths + customFolders.map { it.relativePath.trim('/') }
         return allPaths
-            .map { File(root, it) }
+            .map { path ->
+                val file = File(path)
+                if (file.isAbsolute) file else File(root, path)
+            }
             .filter { it.exists() && it.isDirectory }
             .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
     }

@@ -180,6 +180,31 @@ class DeviceConfigsTest(unittest.TestCase):
             used = device_configs._used_groups(exporters)
         self.assertEqual(set(used), {"media", "photos", "camera"})
 
+    def test_motog8_config_backs_up_root_services_without_chat_exporters(self) -> None:
+        spec = device_configs.PHONES["rodrigomotog8power"]
+        config = device_configs.build_phone_config("rodrigomotog8power", spec, {})
+        exporters = config["sources"]["exporters"]  # type: ignore[index]
+        groups = config["sources"]["groups"]  # type: ignore[index]
+
+        kinds = [e["kind"] for e in exporters]
+        self.assertNotIn("whatsapp", kinds)
+        self.assertNotIn("telegram", kinds)
+        self.assertIn("camera.images", [e.get("id") for e in exporters])
+
+        root_exporters = [e for e in exporters if e.get("root") is True]
+        self.assertTrue(root_exporters)
+        self.assertTrue(all(e.get("include_hidden") is True for e in root_exporters))
+        self.assertIn("/data/adb/adguardhome/data", [e["path"] for e in root_exporters])
+        self.assertIn("/data/adb/waxum", [e["path"] for e in root_exporters])
+        self.assertIn("/data/data/com.termux/files/home/.ssh", [e["path"] for e in root_exporters])
+
+        self.assertEqual(groups["services_adguard"]["parent"], "services")
+        self.assertEqual(groups["services_termux"]["parent"], "services")
+        for exporter in exporters:
+            group = exporter.get("group", "")
+            if group:
+                self.assertIn(group, groups)
+
     def test_build_phone_config_includes_telegram_when_enabled(self) -> None:
         config = device_configs.build_phone_config(
             "phone", {"folder": "device-a", "telegram": True}, {}  # type: ignore[arg-type]

@@ -182,6 +182,8 @@ private fun customFolderFromJson(obj: JSONObject): CustomFolderSpec? = CustomFol
         "remoteSubpath" to obj.optString("remoteSubpath"),
         "includePatterns" to (obj.optJSONArray("includePatterns")?.toStringList() ?: emptyList<String>()),
         "mediaKinds" to (obj.optJSONArray("mediaKinds")?.toStringList() ?: emptyList<String>()),
+        "rootBacked" to obj.optBoolean("rootBacked", false),
+        "includeHidden" to obj.optBoolean("includeHidden", false),
     ),
 )
 
@@ -191,3 +193,5 @@ private fun CustomFolderSpec.toJson(): JSONObject = JSONObject()
     .put("remoteSubpath", remoteSubpath)
     .put("includePatterns", JSONArray(includePatterns))
     .put("mediaKinds", JSONArray(mediaKinds.toList()))
+    .put("rootBacked", rootBacked)
+    .put("includeHidden", includeHidden)

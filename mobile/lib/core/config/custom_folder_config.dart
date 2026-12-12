@@ -22,6 +22,12 @@ class CustomFolderConfig {
   /// Optional media kind filter (`image`, `video`, `audio`, `document`, `other`).
   final List<String> mediaKinds;
 
+  /// Root-only path (e.g. `/data/adb/<service>`) staged through `su` before backup.
+  final bool rootBacked;
+
+  /// Whether dot-files/dot-folders (e.g. `.env`, `.ssh`) are included in the scan.
+  final bool includeHidden;
+
   const CustomFolderConfig({
     required this.id,
     required this.slug,
@@ -30,6 +36,8 @@ class CustomFolderConfig {
     this.remoteSubpath,
     this.includePatterns = const [],
     this.mediaKinds = const [],
+    this.rootBacked = false,
+    this.includeHidden = false,
   });
 
   factory CustomFolderConfig.create({
@@ -65,6 +73,8 @@ class CustomFolderConfig {
     String? remoteSubpath,
     List<String> includePatterns = const [],
     List<String> mediaKinds = const [],
+    bool rootBacked = false,
+    bool includeHidden = false,
   }) {
     final cleanRel = _cleanRelativePath(relativePath);
     final derivedSlug = PathSanitizer.sanitizeSourceFolder(
@@ -92,6 +102,8 @@ class CustomFolderConfig {
           .where((p) => p.isNotEmpty)
           .toList(growable: false),
       mediaKinds: cleanKinds,
+      rootBacked: rootBacked,
+      includeHidden: includeHidden,
     );
   }
 
@@ -113,6 +125,8 @@ class CustomFolderConfig {
           .map((e) => e.trim().toLowerCase())
           .where((e) => e.isNotEmpty)
           .toList(growable: false),
+      rootBacked: map['rootBacked'] == true,
+      includeHidden: map['includeHidden'] == true,
     );
   }
 
@@ -124,6 +138,8 @@ class CustomFolderConfig {
         if (remoteSubpath != null) 'remoteSubpath': remoteSubpath,
         if (includePatterns.isNotEmpty) 'includePatterns': includePatterns,
         if (mediaKinds.isNotEmpty) 'mediaKinds': mediaKinds,
+        if (rootBacked) 'rootBacked': true,
+        if (includeHidden) 'includeHidden': true,
       };
 
   static String encodeList(List<CustomFolderConfig> folders) =>

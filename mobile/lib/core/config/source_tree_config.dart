@@ -50,6 +50,8 @@ class ConfiguredExporter {
   final List<String> media;
   final Set<String> parts;
   final String app;
+  final bool rootBacked;
+  final bool includeHidden;
 
   const ConfiguredExporter({
     required this.groupId,
@@ -64,6 +66,8 @@ class ConfiguredExporter {
     required this.media,
     required this.parts,
     required this.app,
+    this.rootBacked = false,
+    this.includeHidden = false,
   });
 
   static ExporterKind _parseKind(String raw) => switch (raw.trim().toLowerCase()) {
@@ -110,6 +114,8 @@ class ConfiguredExporter {
       app: ((map['app'] as String?) ?? 'whatsapp').trim().isEmpty
           ? 'whatsapp'
           : ((map['app'] as String?) ?? 'whatsapp').trim(),
+      rootBacked: map['root'] == true,
+      includeHidden: map['include_hidden'] == true,
     );
   }
 
@@ -137,6 +143,8 @@ class ConfiguredExporter {
       remoteSubpath: folder,
       includePatterns: includePatterns,
       mediaKinds: media,
+      rootBacked: rootBacked,
+      includeHidden: includeHidden,
     );
   }
 

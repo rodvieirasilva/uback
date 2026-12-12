@@ -88,6 +88,8 @@ home_ssid = ""
 # folder = "custom/dji-drone"
 # include = ["*.mp4", "*.jpg"]      # optional file-name globs
 # media = ["image", "video"]        # optional media kind filter
+# root = true                      # optional: root-only path, staged through su at backup
+# include_hidden = true            # optional: also back up dot-files (.env, .ssh, ...)
 # name = "DJI Drone"
 #
 # [[sources.exporters]]

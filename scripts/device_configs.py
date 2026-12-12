@@ -92,15 +92,18 @@ GROUPS: dict[str, dict[str, str]] = {
 }
 
 
-def _used_groups(exporters: list[dict[str, object]]) -> dict[str, dict[str, str]]:
+def _used_groups(
+    exporters: list[dict[str, object]],
+    groups: dict[str, dict[str, str]] = GROUPS,
+) -> dict[str, dict[str, str]]:
     """Keeps only groups referenced by an exporter (and their ancestors)."""
     required: set[str] = set()
     for exporter in exporters:
         group = str(exporter.get("group", "")).strip()
-        while group and group in GROUPS and group not in required:
+        while group and group in groups and group not in required:
             required.add(group)
-            group = GROUPS[group].get("parent", "")
-    return {key: dict(spec) for key, spec in GROUPS.items() if key in required}
+            group = groups[group].get("parent", "")
+    return {key: dict(spec) for key, spec in groups.items() if key in required}
 
 
 def _common_app_exporters(include_downloads: bool) -> list[dict[str, object]]:
@@ -129,6 +132,68 @@ def _common_app_exporters(include_downloads: bool) -> list[dict[str, object]]:
     return items
 
 
+def _root_folder(
+    group: str,
+    path: str,
+    folder: str,
+    name: str,
+    subtitle: str = "",
+    kind: str = "folder",
+) -> dict[str, object]:
+    """A root-only source (e.g. /data/adb service data) staged through `su` at backup."""
+    entry: dict[str, object] = {
+        "group": group,
+        "kind": kind,
+        "path": path,
+        "folder": folder,
+        "name": name,
+        "root": True,
+        "include_hidden": True,
+        "enabled": True,
+    }
+    if subtitle:
+        entry["subtitle"] = subtitle
+    return entry
+
+
+# Moto G8 Power runs as a home-lab server: no WhatsApp/Telegram, service data under
+# /data/adb plus Termux. Groups nest (Services > AdGuard Home, ...).
+MOTOG8_GROUPS: dict[str, dict[str, str]] = {
+    "services": {"name": "Services"},
+    "services_adguard": {"name": "AdGuard Home", "parent": "services"},
+    "services_caddy": {"name": "Caddy", "parent": "services"},
+    "services_waxum": {"name": "waxum", "parent": "services"},
+    "services_tailscale": {"name": "Tailscale", "parent": "services"},
+    "services_sshd": {"name": "SSH", "parent": "services"},
+    "services_glance": {"name": "Glance", "parent": "services"},
+    "services_boot": {"name": "Boot & modules", "parent": "services"},
+    "services_termux": {"name": "Termux", "parent": "services"},
+}
+
+MOTOG8_FOLDERS: list[dict[str, object]] = [
+    _root_folder("services_adguard", "/data/adb/adguardhome/data", "services/adguardhome/data", "Data"),
+    _root_folder("services_adguard", "/data/adb/adguardhome/tls", "services/adguardhome/tls", "TLS"),
+    _root_folder("services_adguard", "/data/adb/adguardhome/AdGuardHome.yaml", "services/adguardhome", "Config", kind="file"),
+    _root_folder("services_caddy", "/data/adb/caddy/data", "services/caddy/data", "Data"),
+    _root_folder("services_caddy", "/data/adb/caddy/config", "services/caddy/config", "Config"),
+    _root_folder("services_caddy", "/data/adb/caddy/Caddyfile", "services/caddy", "Caddyfile", kind="file"),
+    _root_folder("services_waxum", "/data/adb/waxum", "services/waxum", "Sessions, DB & config"),
+    _root_folder("services_tailscale", "/data/adb/tailscale/profile-data", "services/tailscale/profile-data", "Profile data"),
+    _root_folder("services_tailscale", "/data/adb/tailscale/ssh", "services/tailscale/ssh", "SSH"),
+    _root_folder("services_tailscale", "/data/adb/tailscale/tailscaled.state", "services/tailscale", "State", kind="file"),
+    _root_folder("services_sshd", "/data/adb/sshd/etc", "services/sshd/etc", "Host keys & config"),
+    _root_folder("services_sshd", "/data/adb/sshd/var", "services/sshd/var", "Runtime data"),
+    _root_folder("services_glance", "/data/adb/glance", "services/glance", "Glance data"),
+    _root_folder("services_boot", "/data/adb/service.d", "services/service-d", "Magisk boot scripts"),
+    _root_folder("services_boot", "/data/adb/modules", "services/modules", "Installed modules"),
+    _root_folder("services_termux", "/data/data/com.termux/files/home/.termux", "services/termux/termux-config", "Termux config"),
+    _root_folder("services_termux", "/data/data/com.termux/files/home/.ssh", "services/termux/ssh", "SSH keys"),
+    _root_folder("services_termux", "/data/data/com.termux/files/home/.config", "services/termux/config", "App config"),
+    _root_folder("services_termux", "/data/data/com.termux/files/home/bin", "services/termux/bin", "Scripts"),
+    _root_folder("services_termux", "/data/data/com.termux/files/home/telegram-mcp", "services/termux/telegram-mcp", "Telegram MCP"),
+    _root_folder("services_termux", "/data/data/com.termux/files/usr/etc/ssh", "services/termux/sshd", "sshd config"),
+]
+
 PHONES: dict[str, dict[str, object]] = {
     "rodrigos23fe": {
         "folder": "rodrigos23fe",
@@ -147,9 +212,10 @@ PHONES: dict[str, dict[str, object]] = {
     "rodrigomotog8power": {
         "folder": "rodrigomotog8power",
         "telegram": False,
-        "whatsapp_app": "whatsapp",
+        "whatsapp_app": None,  # Home-lab server: no WhatsApp.
         "downloads": False,
-        "extra_folders": [],
+        "groups": MOTOG8_GROUPS,
+        "extra_folders": MOTOG8_FOLDERS,
     },
 }
 
@@ -181,16 +247,18 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
     folder = str(spec["folder"])
     telegram_enabled = bool(spec.get("telegram", False))
     exporters: list[dict[str, object]] = _common_app_exporters(bool(spec.get("downloads", False)))
-    exporters.append(
-        {
-            "kind": "whatsapp",
-            "app": str(spec.get("whatsapp_app", "whatsapp")),
-            "name": "WhatsApp",
-            "subtitle": "Media, Databases & Incremental Deltas",
-            "parts": ["media", "databases", "deltas"],
-            "enabled": True,
-        }
-    )
+    whatsapp_app = spec.get("whatsapp_app", "whatsapp")
+    if whatsapp_app:
+        exporters.append(
+            {
+                "kind": "whatsapp",
+                "app": str(whatsapp_app),
+                "name": "WhatsApp",
+                "subtitle": "Media, Databases & Incremental Deltas",
+                "parts": ["media", "databases", "deltas"],
+                "enabled": True,
+            }
+        )
     if telegram_enabled:
         exporters.append(
             {
@@ -214,6 +282,8 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
     schedule.setdefault("home_ssid", "")
 
     smb = base.get("smb") if isinstance(base.get("smb"), dict) else _discover_smb()
+    groups = dict(GROUPS)
+    groups.update(spec.get("groups", {}))  # type: ignore[arg-type]
     return {
         "device": {
             "folder": folder,
@@ -226,7 +296,7 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
         "whatsapp": wa,
         "telegram": tg,
         "schedule": schedule,
-        "sources": {"groups": _used_groups(exporters), "exporters": exporters},
+        "sources": {"groups": _used_groups(exporters, groups), "exporters": exporters},
     }
 
 
