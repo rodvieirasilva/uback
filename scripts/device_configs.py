@@ -281,7 +281,6 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
     schedule.setdefault("gallery_auto_sync", True)
     schedule.setdefault("home_ssid", "")
 
-    smb = base.get("smb") if isinstance(base.get("smb"), dict) else _discover_smb()
     groups = dict(GROUPS)
     groups.update(spec.get("groups", {}))  # type: ignore[arg-type]
     return {
@@ -289,15 +288,30 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
             "folder": folder,
             "whatsapp_key_env": f"WHATSAPP_64DIGI_{folder}",
         },
-        "destination": {"type": str((base.get("destination") or {}).get("type", "smb_nas"))}  # type: ignore[union-attr]
-        if isinstance(base.get("destination"), dict)
-        else {"type": "smb_nas"},
-        "smb": smb,
+        "destinations": _base_destinations(base),
         "whatsapp": wa,
         "telegram": tg,
         "schedule": schedule,
         "sources": {"groups": _used_groups(exporters, groups), "exporters": exporters},
     }
+
+
+def _base_destinations(base: dict[str, object]) -> list[dict[str, object]]:
+    """Keeps the base config's destination list (or migrates legacy [smb])."""
+    declared = base.get("destinations")
+    if isinstance(declared, list) and declared:
+        return [dict(entry) for entry in declared if isinstance(entry, dict)]
+    smb = base.get("smb") if isinstance(base.get("smb"), dict) else _discover_smb()
+    destination = base.get("destination") if isinstance(base.get("destination"), dict) else {}
+    dest_type = str(destination.get("type", "smb_nas"))
+    return [
+        {
+            "type": dest_type,
+            "name": "S3" if dest_type == "s3" else "NAS",
+            "enabled": True,
+            **dict(smb),  # type: ignore[arg-type]
+        }
+    ]
 
 
 def main(argv: list[str]) -> int:

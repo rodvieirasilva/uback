@@ -100,6 +100,13 @@ def resolve_config_path(repo_root: Path, explicit: str | None) -> Path:
     return path if path.is_absolute() else repo_root / path
 
 
+def _as_int(value: object, fallback: int) -> int:
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return fallback
+
+
 def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -> dict[str, str]:
     destination = data.get("destination", {})
     destination_type = "smb_nas"
@@ -108,6 +115,29 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
 
     smb = data.get("smb", {})
     smb = smb if isinstance(smb, dict) else {}
+    destinations = []
+    raw_destinations = data.get("destinations")
+    if isinstance(raw_destinations, list):
+        for index, entry in enumerate(raw_destinations):
+            if not isinstance(entry, dict):
+                continue
+            name = str(entry.get("name", "")).strip() or f"Destination {index + 1}"
+            destinations.append(
+                {
+                    "id": str(entry.get("id", "")).strip() or f"dest-{index + 1}",
+                    "type": str(entry.get("type", "smb_nas")),
+                    "name": name,
+                    "enabled": bool(entry.get("enabled", True)),
+                    "parallelEnabled": bool(entry.get("parallel_enabled", False)),
+                    "host": str(entry.get("host", "")),
+                    "port": _as_int(entry.get("port", 445), 445),
+                    "share": str(entry.get("share", "")),
+                    "basePath": str(entry.get("base_path", "")),
+                    "username": str(entry.get("username", "")),
+                    "password": str(entry.get("password", "")),
+                    "domain": str(entry.get("domain", "")),
+                }
+            )
     whatsapp = data.get("whatsapp", {})
     whatsapp = whatsapp if isinstance(whatsapp, dict) else {}
     telegram = dict(data.get("telegram", {})) if isinstance(data.get("telegram"), dict) else {}
@@ -147,6 +177,7 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_SMB_PASSWORD": str(smb.get("password", "")),
         "UBACK_SMB_DOMAIN": str(smb.get("domain", "")),
         "UBACK_SMB_PARALLEL": "true" if bool(smb.get("parallel_enabled", False)) else "false",
+        "UBACK_DESTINATIONS": json.dumps(destinations, separators=(",", ":")) if destinations else "",
         "UBACK_WHATSAPP_KEY": whatsapp_key,
         "UBACK_ENABLE_TELEGRAM": "true" if bool(telegram.get("enabled", True)) else "false",
         "UBACK_TELEGRAM_API_ID": str(telegram.get("api_id", "")),

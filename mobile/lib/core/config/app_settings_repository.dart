@@ -223,6 +223,18 @@ class AppSettingsRepository {
           ),
         );
       }
+    } else if (_defaults.extraDestinations.isNotEmpty) {
+      // First launch with declarative [[destinations]]: persist the extras once,
+      // keeping credentials in secure storage like user-added destinations.
+      extraDestinations.addAll(_defaults.extraDestinations);
+      await _plainStore.write(
+        _kExtraDestinations,
+        SmbDestinationConfig.encodePublicList(extraDestinations),
+      );
+      for (final dest in extraDestinations) {
+        await _secureStore.write(_destSecretUserKey(dest.id), dest.username.trim());
+        await _secureStore.write(_destSecretPassKey(dest.id), dest.password);
+      }
     }
 
     return AppSettings(

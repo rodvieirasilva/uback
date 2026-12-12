@@ -1,11 +1,13 @@
 # Copy this file to config.toml (or config.<phone>.local.toml) and fill in your local
 # backup details. These files are gitignored and will NEVER be committed.
 
-[destination]
-# Supported destination types: "smb_nas" (SMB2/SMB3 share) or "s3" (S3 / S3-compatible).
+# One or more backup destinations. Every enabled entry runs in order (the first
+# enabled one becomes the primary). Supported types: "smb_nas" (SMB2/SMB3 share)
+# or "s3" (S3 / S3-compatible). Credentials stay in this gitignored file.
+[[destinations]]
 type = "smb_nas"
-
-[smb]
+name = "NAS"
+enabled = true
 # SMB server IP or hostname (Windows shared folder, Linux Samba, macOS File Sharing, or NAS).
 host = "192.168.1.100"
 port = 445
@@ -17,6 +19,23 @@ password = "change_me"
 domain = ""
 # Enable parallel small-file workers (<= 5 MB) for faster SMB transfers of many small photos/docs.
 parallel_enabled = false
+
+# [[destinations]]
+# type = "s3"
+# name = "S3"
+# enabled = false
+# host = "https://s3.example.com"   # endpoint
+# share = "uback"                  # bucket
+# base_path = "phones"             # prefix
+# username = "access-key"
+# password = "secret-key"
+# domain = "us-east-1"              # region
+#
+# Legacy single-destination form is still accepted:
+# [destination]
+# type = "smb_nas"
+# [smb]
+# host = "..."
 
 [device]
 # Destination folder: {base_path}/{folder}/{source}/{YYYY}/{MM}

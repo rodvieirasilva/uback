@@ -107,12 +107,41 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(defines["UBACK_APP_VERSION"], "1.4.2")
         self.assertEqual(defines["UBACK_PROFILE_NAME"], "phone_b")
 
+    def test_build_defines_emits_declared_destination_list(self) -> None:
+        self.config_path.write_text(
+            '[[destinations]]\n'
+            'type = "smb_nas"\n'
+            'name = "NAS"\n'
+            'enabled = true\n'
+            'host = "192.0.2.10"\n'
+            'share = "backup"\n'
+            'username = "user"\n'
+            'password = "pw"\n'
+            '\n'
+            '[[destinations]]\n'
+            'type = "s3"\n'
+            'name = "Cloud"\n'
+            'enabled = false\n'
+            'host = "https://s3.example.com"\n'
+            'share = "bucket"\n'
+            'domain = "us-east-1"\n'
+        )
+        data = parse_config.load_config(self.config_path)
+        defines = parse_config.build_defines(self.root, data)
+        destinations = json.loads(defines["UBACK_DESTINATIONS"])
+        self.assertEqual([d["name"] for d in destinations], ["NAS", "Cloud"])
+        self.assertEqual(destinations[0]["port"], 445)
+        self.assertEqual(destinations[0]["basePath"], "")
+        self.assertFalse(destinations[1]["enabled"])
+        self.assertEqual(destinations[1]["domain"], "us-east-1")
+
     def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
         data = parse_config.load_config(self.config_path, "")
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("UBACK_WHATSAPP_KEY_OVERRIDE", None)
             defines = parse_config.build_defines(self.root, data, "")
         self.assertEqual(defines["UBACK_SOURCE_TREE"], "")
+        self.assertEqual(defines["UBACK_DESTINATIONS"], "")
         self.assertEqual(defines["UBACK_WHATSAPP_KEY"], "")
         self.assertEqual(defines["UBACK_SCHEDULE_WIFI_ONLY"], "true")
         self.assertEqual(defines["UBACK_SCHEDULE_GALLERY_SYNC"], "true")
@@ -136,6 +165,10 @@ class DeviceConfigsTest(unittest.TestCase):
     def test_dump_toml_round_trips_nested_tables_and_arrays(self) -> None:
         data = {
             "device": {"folder": "phone", "enabled": True, "port": 445},
+            "destinations": [
+                {"type": "smb_nas", "name": "NAS", "enabled": True, "host": "nas"},
+                {"type": "s3", "name": "S3", "enabled": False},
+            ],
             "sources": {
                 "groups": {
                     "camera": {"name": "Camera"},
@@ -163,6 +196,9 @@ class DeviceConfigsTest(unittest.TestCase):
         self.assertIn("downloads.media", [e.get("id") for e in exporters])
         self.assertEqual(groups["camera"]["name"], "Camera")
         self.assertIn("downloads", groups)
+        self.assertNotIn("smb", config)
+        self.assertNotIn("destination", config)
+        self.assertTrue(config["destinations"][0]["enabled"])  # type: ignore[index]
         for exporter in exporters:
             group = exporter.get("group", "")
             if group:

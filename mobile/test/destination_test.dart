@@ -1,11 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:uback/core/backup/backup_controller.dart';
-import 'package:uback/core/backup/backup_destination.dart';
+import 'package:uback/core/backup/backup_controller.dart';import 'package:uback/core/backup/backup_destination.dart';
 import 'package:uback/core/backup/media_exporter.dart';
 import 'package:uback/core/backup/media_source.dart';
 import 'package:uback/core/backup/native_bridge.dart';
 import 'package:uback/core/config/app_config.dart';
 import 'package:uback/core/config/custom_folder_config.dart';
+import 'package:uback/core/config/smb_destination_config.dart';
 
 class _CustomDestination implements BackupDestination {
   bool tested = false;
@@ -154,5 +156,78 @@ void main() {
 
     final reloaded = await repo.load();
     expect(reloaded.lastExporterId, 'unified_media_exporter');
+  });
+
+  group('SmbDestinationConfig.decodeConfiguredList', () {
+    test('parses declared destinations with credentials and defaults', () {
+      final list = SmbDestinationConfig.decodeConfiguredList(
+        jsonEncode([
+          {
+            'id': 'nas',
+            'type': 'smb_nas',
+            'name': 'NAS',
+            'enabled': true,
+            'host': 'nas.local',
+            'port': 445,
+            'share': 'backup',
+            'basePath': 'phones',
+            'username': 'u',
+            'password': 'p',
+            'domain': '',
+          },
+          {
+            'type': 's3',
+            'name': 'S3',
+            'enabled': false,
+            'host': 'https://s3.example',
+            'share': 'bucket',
+          },
+        ]),
+      );
+      expect(list.length, 2);
+      expect(list[0].id, 'nas');
+      expect(list[0].password, 'p');
+      expect(list[1].id, 'dest-2');
+      expect(list[1].isS3, isTrue);
+      expect(list[1].port, 445);
+      expect(list[1].enabled, isFalse);
+    });
+
+    test('invalid json yields an empty list', () {
+      expect(SmbDestinationConfig.decodeConfiguredList(''), isEmpty);
+      expect(SmbDestinationConfig.decodeConfiguredList('nope'), isEmpty);
+      expect(SmbDestinationConfig.decodeConfiguredList('{"a":1}'), isEmpty);
+    });
+  });
+
+  test('seeds declarative extra destinations into plain and secure stores', () async {
+    final plain = InMemoryKeyValueStore();
+    final secure = InMemoryKeyValueStore();
+    final defaults = CompileTimeDefaults.toSettings().copyWith(
+      extraDestinations: [
+        const SmbDestinationConfig(
+          id: 'cloud',
+          type: 's3',
+          name: 'Cloud',
+          host: 'https://s3.example',
+          share: 'bucket',
+          username: 'key',
+          password: 'secret',
+        ),
+      ],
+    );
+    final repo = AppSettingsRepository(
+      plainStore: plain,
+      secureStore: secure,
+      defaults: defaults,
+    );
+
+    final loaded = await repo.load();
+    expect(loaded.extraDestinations.single.id, 'cloud');
+    expect(loaded.extraDestinations.single.username, 'key');
+    expect(await secure.read('uback_dest_cloud_pass'), 'secret');
+
+    final again = await repo.load();
+    expect(again.extraDestinations.length, 1);
   });
 }

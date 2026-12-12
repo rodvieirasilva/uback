@@ -147,8 +147,10 @@ mise run config-phones            # generates config.<device>.local.toml from co
 mise run build-phone rodrigos23fe # builds dist-local/uback-v<version>-rodrigos23fe.apk
 mise run build-phone             # builds every discovered phone profile
 ```
-A profile is a full config: destination, `[device].folder` (destination folder name),
-`[whatsapp]`, `[telegram]`, `[schedule]` defaults and an optional declarative `[sources]` layout.
+A profile is a full config: one or more `[[destinations]]`, `[device].folder` (destination folder
+name), `[whatsapp]`, `[telegram]`, `[schedule]` defaults and an optional declarative `[sources]` layout.
+Every enabled destination runs in order (the first enabled one is the primary). The legacy
+`[destination]` + `[smb]` single-destination form is still accepted.
 The WhatsApp 64-digit key is **never** written into these files: it is injected at build time from
 `WHATSAPP_64DIGI_<device>` env vars (or `~/.credentials`).
 

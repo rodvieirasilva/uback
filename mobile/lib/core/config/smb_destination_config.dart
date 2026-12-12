@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'app_config.dart';
+import 'app_settings.dart';
 
 /// Configuration for a backup destination (SMB or S3 / S3-compatible).
 class SmbDestinationConfig {
@@ -135,6 +135,44 @@ class SmbDestinationConfig {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
       return decoded.whereType<Map<String, dynamic>>().toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Decodes the build-time `[[destinations]]` list (credentials included) injected
+  /// as `UBACK_DESTINATIONS`.
+  static List<SmbDestinationConfig> decodeConfiguredList(String raw) {
+    if (raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final out = <SmbDestinationConfig>[];
+      for (var i = 0; i < decoded.length; i++) {
+        final entry = decoded[i];
+        if (entry is! Map<String, dynamic>) continue;
+        final name = (entry['name'] ?? '').toString().trim();
+        final id = (entry['id'] ?? '').toString().trim();
+        out.add(
+          SmbDestinationConfig(
+            id: id.isEmpty ? 'dest-${i + 1}' : id,
+            type: (entry['type'] ?? 'smb_nas').toString(),
+            name: name.isEmpty ? 'Destination ${i + 1}' : name,
+            enabled: entry['enabled'] != false,
+            parallelEnabled: entry['parallelEnabled'] == true,
+            host: (entry['host'] ?? '').toString().trim(),
+            port: (entry['port'] as num?)?.toInt() ??
+                int.tryParse('${entry['port']}') ??
+                445,
+            share: (entry['share'] ?? '').toString().trim(),
+            basePath: (entry['basePath'] ?? '').toString().trim(),
+            username: (entry['username'] ?? '').toString().trim(),
+            password: (entry['password'] ?? '').toString(),
+            domain: (entry['domain'] ?? '').toString().trim(),
+          ),
+        );
+      }
+      return out;
     } catch (_) {
       return const [];
     }

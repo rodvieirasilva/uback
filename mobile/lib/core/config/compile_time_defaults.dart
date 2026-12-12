@@ -3,6 +3,7 @@ import '../backup/media_source.dart';
 import 'app_settings.dart';
 import 'custom_folder_config.dart';
 import 'schedule_settings.dart';
+import 'smb_destination_config.dart';
 import 'source_tree_config.dart';
 
 /// Compile-time defaults injected via `--dart-define-from-file=dart_defines.json`
@@ -19,6 +20,8 @@ class CompileTimeDefaults {
   static const String domain = String.fromEnvironment('UBACK_SMB_DOMAIN', defaultValue: '');
   static const bool smbParallelEnabled =
       bool.fromEnvironment('UBACK_SMB_PARALLEL', defaultValue: false);
+  static const String destinationsJson =
+      String.fromEnvironment('UBACK_DESTINATIONS', defaultValue: '');
   static const String whatsappKey =
       String.fromEnvironment('UBACK_WHATSAPP_KEY', defaultValue: '');
   static const bool enableTelegram =
@@ -86,16 +89,33 @@ class CompileTimeDefaults {
   }
 
   static AppSettings toSettings() {
+    // `[[destinations]]` supersedes the legacy single `[destination]` + `[smb]`.
+    final declared = SmbDestinationConfig.decodeConfiguredList(destinationsJson);
+    SmbDestinationConfig? primary;
+    for (final dest in declared) {
+      if (dest.enabled) {
+        primary = dest;
+        break;
+      }
+    }
+    if (primary == null && declared.isNotEmpty) primary = declared.first;
+    final primaryDest = primary;
+    final extras = primaryDest == null
+        ? const <SmbDestinationConfig>[]
+        : declared.where((d) => d.id != primaryDest.id).toList(growable: false);
     return AppSettings(
-      destinationType: destinationType.isEmpty ? SmbNasDestination.typeId : destinationType,
-      host: host,
-      port: int.tryParse(portStr) ?? 445,
-      share: share,
-      basePath: basePath,
-      username: username,
-      password: password,
-      domain: domain,
-      smbParallelEnabled: smbParallelEnabled,
+      destinationType: primaryDest?.type ??
+          (destinationType.isEmpty ? SmbNasDestination.typeId : destinationType),
+      host: primaryDest?.host ?? host,
+      port: primaryDest?.port ?? int.tryParse(portStr) ?? 445,
+      share: primaryDest?.share ?? share,
+      basePath: primaryDest?.basePath ?? basePath,
+      username: primaryDest?.username ?? username,
+      password: primaryDest?.password ?? password,
+      domain: primaryDest?.domain ?? domain,
+      smbParallelEnabled: primaryDest?.parallelEnabled ?? smbParallelEnabled,
+      primaryDestinationEnabled: primaryDest?.enabled ?? true,
+      extraDestinations: extras,
       whatsappKey: whatsappKey,
       telegramApiId: telegramApiId,
       telegramApiHash: telegramApiHash,
