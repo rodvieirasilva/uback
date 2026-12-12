@@ -143,8 +143,8 @@ cp config.example.toml config.toml
 ### 2b. Per-Phone Build Profiles (Never Committed)
 Each phone can have its own profile, `config.<phone>.local.toml` (gitignored, `0600`):
 ```bash
-mise run config-phones            # generates config.<phone>.local.toml from config.toml + ~/.credentials
-mise run build-phone rodrigo      # builds dist-local/uback-v<version>-rodrigo.apk
+mise run config-phones            # generates config.<device>.local.toml from config.toml + ~/.credentials
+mise run build-phone rodrigos23fe # builds dist-local/uback-v<version>-rodrigos23fe.apk
 mise run build-phone             # builds every discovered phone profile
 ```
 A profile is a full config: destination, `[device].folder` (destination folder name),

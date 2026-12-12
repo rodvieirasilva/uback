@@ -6,8 +6,8 @@ values: it only reports which sections/profile were loaded.
 
 Usage:
   python3 scripts/parse_config.py                       # config.toml, no profile
-  python3 scripts/parse_config.py --profile rodrigo     # config.toml + [profiles.rodrigo]
-  python3 scripts/parse_config.py --config config.rodrigo.local.toml
+  python3 scripts/parse_config.py --profile rodrigos23fe     # config.toml + [profiles.rodrigos23fe]
+  python3 scripts/parse_config.py --config config.rodrigos23fe.local.toml
   UBACK_CONFIG_FILE=... UBACK_PROFILE=... python3 scripts/parse_config.py
 
 A profile is deep-merged over the base config, so a per-phone file only needs to list

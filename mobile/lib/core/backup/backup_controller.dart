@@ -4,13 +4,14 @@ import 'package:flutter/foundation.dart';
 
 import '../config/app_config.dart';
 import '../config/custom_folder_config.dart';
-import '../config/schedule_settings.dart';
 import '../config/smb_destination_config.dart';
 import 'backup_destination.dart';
+import 'backup_queue_tracker.dart';
 import 'image_video_media_exporter.dart';
 import 'media_exporter.dart';
 import 'media_source.dart';
 import 'native_bridge.dart';
+import 'schedule_coordinator.dart';
 
 class BackupController extends ChangeNotifier {
   final AppSettingsRepository _settingsRepo;
@@ -36,11 +37,8 @@ class BackupController extends ChangeNotifier {
   bool _initialized = false;
   bool _disposed = false;
   String? _statusMessage;
-  List<BackupItem> _activeRunQueue = const [];
-  List<BackupItem> _resumableQueue = const [];
-  List<BackupItem> _failedItems = const [];
-  CheckpointCursor? _checkpointCursor;
-  int _completedInActiveRun = 0;
+  late final BackupQueueTracker _queue;
+  late final ScheduleCoordinator _schedule;
 
   BackupController({
     required this._settingsRepo,
@@ -61,6 +59,8 @@ class BackupController extends ChangeNotifier {
       settingsProvider: () => _settings,
       deviceFolderProvider: () => resolvedDeviceFolder,
     );
+    _queue = BackupQueueTracker(_settingsRepo);
+    _schedule = ScheduleCoordinator(_bridge);
   }
 
   List<SmbDestinationConfig> _pendingExtraDestinations = const [];
@@ -90,17 +90,12 @@ class BackupController extends ChangeNotifier {
   bool get initialized => _initialized;
   String? get statusMessage => _statusMessage;
   MediaExporter get exporter => _exporter;
-  List<BackupItem> get resumableQueue => _resumableQueue;
-  List<BackupItem> get failedItems => _failedItems;
-  bool get canRetryErrors => !_progress.isActive && _failedItems.isNotEmpty;
-  bool get canContinueFromStopped =>
-      !_progress.isActive && (_resumableQueue.isNotEmpty || _checkpointCursor != null);
-  int get resumableFileCount => _resumableQueue.isNotEmpty
-      ? _resumableQueue.length
-      : (_checkpointCursor?.remainingFiles ?? 0);
-  int get resumableTotalBytes => _resumableQueue.isNotEmpty
-      ? _resumableQueue.fold<int>(0, (sum, i) => sum + i.sizeBytes)
-      : (_checkpointCursor?.remainingBytes ?? 0);
+  List<BackupItem> get resumableQueue => _queue.resumableQueue;
+  List<BackupItem> get failedItems => _queue.failedItems;
+  bool get canRetryErrors => !_progress.isActive && _queue.failedItems.isNotEmpty;
+  bool get canContinueFromStopped => !_progress.isActive && _queue.hasResumable;
+  int get resumableFileCount => _queue.resumableFileCount;
+  int get resumableTotalBytes => _queue.resumableTotalBytes;
 
   void _rebuildMediaSources() {
     if (_customInjectedSources != null) return;
@@ -157,7 +152,7 @@ class BackupController extends ChangeNotifier {
     _progressSub?.cancel();
     _progressSub = _bridge.progressStream().listen((event) {
       _progress = event;
-      _updateCheckpointFromProgress(event);
+      _queue.update(event);
       if (event.state == BackupRunState.completed && _pendingExtraDestinations.isNotEmpty) {
         final nextDest = _pendingExtraDestinations.first;
         _pendingExtraDestinations = _pendingExtraDestinations.sublist(1);
@@ -190,8 +185,7 @@ class BackupController extends ChangeNotifier {
 
     // 2. Load persisted settings & lightweight checkpoint cursor.
     _settings = await _settingsRepo.load();
-    _resumableQueue = await _settingsRepo.loadCheckpointQueue();
-    _checkpointCursor = await _settingsRepo.loadCheckpointCursor();
+    await _queue.restore();
     _rebuildMediaSources();
 
     try {
@@ -323,61 +317,6 @@ class BackupController extends ChangeNotifier {
     unawaited(refreshSourceStats());
   }
 
-  void _updateCheckpointFromProgress(BackupProgress event) {
-    if (_activeRunQueue.isEmpty) return;
-    if (event.errors.isNotEmpty) {
-      final failedNames = event.errors.map((e) => e.fileName).toSet();
-      final matched = _activeRunQueue.where((i) => failedNames.contains(i.fileName)).toList();
-      if (matched.isNotEmpty) {
-        _failedItems = List.unmodifiable(matched);
-      }
-    }
-    final done = (event.transferred + event.skipped).clamp(0, _activeRunQueue.length);
-    if (done > _completedInActiveRun) {
-      _completedInActiveRun = done;
-    }
-
-    if (event.state == BackupRunState.completed &&
-        event.failed == 0 &&
-        _completedInActiveRun >= _activeRunQueue.length) {
-      _activeRunQueue = const [];
-      _resumableQueue = const [];
-      _checkpointCursor = null;
-      _completedInActiveRun = 0;
-      unawaited(_settingsRepo.clearCheckpointQueue());
-      return;
-    }
-
-    // While actively running, keep tracking O(1) integer [_completedInActiveRun] with ZERO
-    // list allocations or SharedPreferences JSON serialization. Only slice and persist
-    // when the backup pauses, cancels/stops, or finishes with errors!
-    final shouldCommitCheckpoint = event.state == BackupRunState.paused ||
-        event.state == BackupRunState.cancelled ||
-        event.state == BackupRunState.error ||
-        (event.state == BackupRunState.completed && _completedInActiveRun < _activeRunQueue.length);
-
-    if (shouldCommitCheckpoint &&
-        _completedInActiveRun > 0 &&
-        _completedInActiveRun < _activeRunQueue.length) {
-      final remainingSlice = _activeRunQueue
-          .sublist(_completedInActiveRun)
-          .where((i) => !i.isSnapshot)
-          .toList();
-      _resumableQueue = List.unmodifiable(remainingSlice);
-      if (_resumableQueue.isNotEmpty) {
-        _checkpointCursor = CheckpointCursor(
-          cursorCreatedAtMs: _resumableQueue.first.createdAt.millisecondsSinceEpoch,
-          cursorFileName: _resumableQueue.first.fileName,
-          remainingFiles: _resumableQueue.length,
-          remainingBytes: _resumableQueue.fold<int>(0, (sum, i) => sum + i.sizeBytes),
-        );
-      } else {
-        _checkpointCursor = null;
-      }
-      unawaited(_settingsRepo.saveCheckpointQueue(_resumableQueue));
-    }
-  }
-
   Future<void> _pollActiveBackupStatus() async {
     try {
       final latest = await _bridge.getBackupStatus();
@@ -387,7 +326,7 @@ class BackupController extends ChangeNotifier {
       }
       final wasActive = _progress.isActive;
       _progress = latest;
-      _updateCheckpointFromProgress(latest);
+      _queue.update(latest);
       notifyListeners();
       if (wasActive && !latest.isActive && _permissions.hasMedia) {
         unawaited(refreshSourceStats());
@@ -461,7 +400,11 @@ class BackupController extends ChangeNotifier {
     _settings = updated;
     _rebuildMediaSources();
     await _settingsRepo.save(updated);
-    await _syncSchedule(updated);
+    await _schedule.sync(
+      settings: updated,
+      availableIds: _allRegisteredLeafIds,
+      deviceFolder: resolvedDeviceFolder,
+    );
     _connectionResult = null;
     notifyListeners();
     if (keyChanged && _permissions.hasMedia) {
@@ -469,54 +412,19 @@ class BackupController extends ChangeNotifier {
     }
   }
 
-  ScheduleBridge? get _scheduleBridge =>
-      _bridge is ScheduleBridge ? _bridge as ScheduleBridge : null;
+  Future<Map<String, Object?>> loadScheduleStatus() async => _schedule.status();
 
-  Set<String> _scheduleSourceIds(ScheduleSettings schedule, AppSettings settings) {
-    final available = _allRegisteredLeafIds;
-    if (!schedule.galleryAutoSync) {
-      return settings.enabledSourceIds.where(available.contains).toSet();
-    }
-    return GalleryPresets.resolve(
-      schedule.sourcePreset,
-      currentEnabled: settings.enabledSourceIds,
-      availableIds: available,
-    );
-  }
-
-  /// Seals the automation config natively and (re)enqueues periodic work.
-  Future<void> _syncSchedule(AppSettings settings) async {
-    final bridge = _scheduleBridge;
-    if (bridge == null) return;
-    final schedule = settings.schedule;
-    if (!schedule.enabled) {
-      await bridge.clearScheduleConfig();
-      return;
-    }
-    await bridge.saveScheduleConfig(
-      schedule.toNativeConfig(
-        destination: settings.toSmbMap(),
-        enabledSourceIds: _scheduleSourceIds(schedule, settings),
-        deviceFolder: resolvedDeviceFolder,
-        whatsappKey: settings.whatsappKey,
-        customFolders: settings.customFolders.map((f) => f.toMap()).toList(),
-      ),
-    );
-  }
-
-  Future<Map<String, Object?>> loadScheduleStatus() async =>
-      _scheduleBridge?.getScheduleStatus() ?? const {};
-
-  Future<bool> runScheduleNow() async => _scheduleBridge?.runScheduleNow() ?? false;
+  Future<bool> runScheduleNow() async => _schedule.runNow();
 
   Future<AppSettings> resetSettingsToDefaults() async {
     _settings = await _settingsRepo.resetToDefaults();
-    _activeRunQueue = const [];
-    _resumableQueue = const [];
-    _checkpointCursor = null;
-    _completedInActiveRun = 0;
+    await _queue.clear();
     _rebuildMediaSources();
-    await _syncSchedule(_settings);
+    await _schedule.sync(
+      settings: _settings,
+      availableIds: _allRegisteredLeafIds,
+      deviceFolder: resolvedDeviceFolder,
+    );
     _connectionResult = null;
     notifyListeners();
     if (_permissions.hasMedia) {
@@ -622,11 +530,7 @@ class BackupController extends ChangeNotifier {
       final planned = await _exporter.discoverItems(limit: currentLimit);
 
       if (planned.isEmpty) {
-        _activeRunQueue = const [];
-        _resumableQueue = const [];
-        _checkpointCursor = null;
-        _completedInActiveRun = 0;
-        await _settingsRepo.clearCheckpointQueue();
+        await _queue.clear();
         _progress = const BackupProgress(
           state: BackupRunState.completed,
           stage: 'completed',
@@ -683,7 +587,7 @@ class BackupController extends ChangeNotifier {
 
   /// Retries only the files that failed in the most recent backup run.
   Future<void> retryErrors() async {
-    if (_progress.isActive || _failedItems.isEmpty) return;
+    if (_progress.isActive || _queue.failedItems.isEmpty) return;
     _statusMessage = null;
 
     if (!await _validateReadyForBackup(
@@ -692,8 +596,8 @@ class BackupController extends ChangeNotifier {
       return;
     }
 
-    final toRetry = List<BackupItem>.of(_failedItems);
-    _failedItems = const [];
+    final toRetry = List<BackupItem>.of(_queue.failedItems);
+    _queue.clearFailedItems();
     try {
       await _launchPlannedItems(toRetry);
     } catch (e) {
@@ -719,11 +623,11 @@ class BackupController extends ChangeNotifier {
     }
 
     try {
-      if (_resumableQueue.isNotEmpty) {
-        await _launchPlannedItems(List<BackupItem>.of(_resumableQueue));
+      if (_queue.resumableQueue.isNotEmpty) {
+        await _launchPlannedItems(List<BackupItem>.of(_queue.resumableQueue));
         return;
       }
-      final cursor = _checkpointCursor;
+      final cursor = _queue.checkpointCursor;
       if (cursor != null) {
         _progress = const BackupProgress(
           state: BackupRunState.scanning,
@@ -733,8 +637,7 @@ class BackupController extends ChangeNotifier {
         final allPlanned = await _exporter.discoverItems(limit: currentLimit);
         final resumed = allPlanned.where(cursor.includes).toList();
         if (resumed.isEmpty) {
-          _checkpointCursor = null;
-          await _settingsRepo.clearCheckpointQueue();
+          await _queue.clear();
           _progress = const BackupProgress(
             state: BackupRunState.completed,
             stage: 'completed',
@@ -755,21 +658,7 @@ class BackupController extends ChangeNotifier {
   }
 
   Future<void> _launchPlannedItems(List<BackupItem> items) async {
-    _activeRunQueue = List.unmodifiable(items);
-    _failedItems = const [];
-    _completedInActiveRun = 0;
-    _resumableQueue = List.unmodifiable(items.where((i) => !i.isSnapshot));
-    if (_resumableQueue.isNotEmpty) {
-      _checkpointCursor = CheckpointCursor(
-        cursorCreatedAtMs: _resumableQueue.first.createdAt.millisecondsSinceEpoch,
-        cursorFileName: _resumableQueue.first.fileName,
-        remainingFiles: _resumableQueue.length,
-        remainingBytes: _resumableQueue.fold<int>(0, (sum, i) => sum + i.sizeBytes),
-      );
-    } else {
-      _checkpointCursor = null;
-    }
-    await _settingsRepo.saveCheckpointQueue(_resumableQueue);
+    await _queue.prepare(items);
 
     final totalBytes = items.fold<int>(0, (sum, i) => sum + i.sizeBytes);
     _progress = BackupProgress(

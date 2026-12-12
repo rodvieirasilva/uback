@@ -8,7 +8,7 @@ toggle and `[sources]` layout. The WhatsApp 64-digit key is injected from
 
 Usage:
   python3 scripts/build_device_apks.py                    # build every discovered phone
-  python3 scripts/build_device_apks.py rodrigo jaqueline  # build selected phones
+  python3 scripts/build_device_apks.py rodrigos23fe s24fedejaqueline  # build selected phones
   python3 scripts/build_device_apks.py --push-downloads   # also push APKs to the phone
 """
 

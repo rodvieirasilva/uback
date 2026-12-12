@@ -20,7 +20,7 @@ description = "Generate gitignored per-phone profiles (config.<phone>.local.toml
 run = "python3 scripts/device_configs.py"
 
 [tasks.build-phone]
-description = "Build per-phone release APK(s); pass phone names, e.g. `mise run build-phone rodrigo`"
+description = "Build per-phone release APK(s); pass phone names, e.g. `mise run build-phone rodrigos23fe`"
 run = "python3 scripts/build_device_apks.py"
 
 [tasks.test-scripts]

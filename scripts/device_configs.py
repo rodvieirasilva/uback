@@ -130,21 +130,21 @@ def _common_app_exporters(include_downloads: bool) -> list[dict[str, object]]:
 
 
 PHONES: dict[str, dict[str, object]] = {
-    "rodrigo": {
+    "rodrigos23fe": {
         "folder": "rodrigos23fe",
         "telegram": True,
         "whatsapp_app": "whatsapp",
         "downloads": False,
         "extra_folders": [],
     },
-    "jaqueline": {
+    "s24fedejaqueline": {
         "folder": "s24fedejaqueline",
         "telegram": False,  # Telegram is not installed on this phone.
         "whatsapp_app": "whatsapp",
         "downloads": True,
         "extra_folders": [],
     },
-    "motog8power": {
+    "rodrigomotog8power": {
         "folder": "rodrigomotog8power",
         "telegram": False,
         "whatsapp_app": "whatsapp",
