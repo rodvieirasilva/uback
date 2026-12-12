@@ -153,6 +153,22 @@ void main() {
       find.byKey(AppTestKeys.settingsRemoveCustomFolder('custom.dji-media')),
     );
 
+    // Automation section renders and reveals its options when enabled; leave it off
+    // in E2E so background work never races the running integration test.
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleEnable));
+    expect(find.byKey(AppTestKeys.scheduleEnable), findsOneWidget);
+    await tester.tap(find.byKey(AppTestKeys.scheduleEnable));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppTestKeys.scheduleWifiOnly), findsOneWidget);
+    expect(find.byKey(AppTestKeys.scheduleGallerySync), findsOneWidget);
+    expect(find.byKey(AppTestKeys.scheduleStatus), findsOneWidget);
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleGallerySync));
+    await tester.tap(find.byKey(AppTestKeys.scheduleGallerySync));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleEnable));
+    await tester.tap(find.byKey(AppTestKeys.scheduleEnable));
+    await tester.pumpAndSettle();
+
     await tester.ensureVisible(find.byKey(AppTestKeys.settingsTestConnection));
     await tester.tap(find.byKey(AppTestKeys.settingsTestConnection));
     await _waitForFinder(tester, find.byKey(AppTestKeys.connectionStatusBanner));

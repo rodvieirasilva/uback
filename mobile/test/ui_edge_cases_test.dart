@@ -393,6 +393,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(AppTestKeys.settingsRemoveCustomFolder('custom.gopro-hero12')), findsOneWidget);
 
+    await tester.ensureVisible(
+      find.byKey(AppTestKeys.settingsRemoveCustomFolder('custom.gopro-hero12')),
+    );
     await tester.tap(find.byKey(AppTestKeys.settingsRemoveCustomFolder('custom.gopro-hero12')));
     await tester.pumpAndSettle();
     expect(find.byKey(AppTestKeys.settingsRemoveCustomFolder('custom.gopro-hero12')), findsNothing);

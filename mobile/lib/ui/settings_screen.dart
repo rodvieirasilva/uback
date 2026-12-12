@@ -4,10 +4,12 @@ import '../core/backup/backup_controller.dart';
 import '../core/backup/native_bridge.dart';
 import '../core/backup/telegram_connect_flow.dart';
 import '../core/config/app_config.dart';
+import '../core/config/schedule_settings.dart';
 import '../core/config/smb_destination_config.dart';
 import '../core/testing/test_keys.dart';
 import '../core/utils/path_sanitizer.dart';
 import 'widgets/adaptive_layout.dart';
+import 'widgets/automation_section.dart';
 import 'widgets/connection_banner.dart';
 import 'widgets/connectors_section.dart';
 import 'widgets/custom_folders_section.dart';
@@ -38,12 +40,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _telegramPhoneCtrl;
   late final TextEditingController _telegramPasswordCtrl;
   late final TextEditingController _deviceOverrideCtrl;
+  late final TextEditingController _homeSsidCtrl;
 
   late String _destinationType;
   bool _primaryDestinationEnabled = true;
   bool _smbParallelEnabled = false;
   List<SmbDestinationConfig> _extraDestinations = const [];
   String _telegramAuthState = 'uninitialized';
+  ScheduleSettings _schedule = const ScheduleSettings();
+  String _scheduleStatus = '';
+  bool _scheduleRunBusy = false;
 
   @override
   void initState() {
@@ -66,6 +72,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _smbParallelEnabled = s.smbParallelEnabled;
     _extraDestinations = List<SmbDestinationConfig>.of(s.extraDestinations);
     _deviceOverrideCtrl = TextEditingController(text: s.deviceFolderOverride);
+    _schedule = s.schedule;
+    _homeSsidCtrl = TextEditingController(text: s.schedule.homeSsid);
+    _refreshScheduleStatus();
   }
 
   @override
@@ -83,6 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _telegramPhoneCtrl.dispose();
     _telegramPasswordCtrl.dispose();
     _deviceOverrideCtrl.dispose();
+    _homeSsidCtrl.dispose();
     super.dispose();
   }
 
@@ -104,6 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         smbParallelEnabled: _smbParallelEnabled,
         extraDestinations: List<SmbDestinationConfig>.unmodifiable(_extraDestinations),
         deviceFolderOverride: _deviceOverrideCtrl.text.trim(),
+        schedule: _schedule.copyWith(homeSsid: _homeSsidCtrl.text.trim()),
       );
 
   void _applySettings(AppSettings s) {
@@ -126,6 +137,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _extraDestinations = List<SmbDestinationConfig>.of(s.extraDestinations);
     });
     _deviceOverrideCtrl.text = s.deviceFolderOverride;
+    setState(() {
+      _schedule = s.schedule;
+      _homeSsidCtrl.text = s.schedule.homeSsid;
+    });
+    _refreshScheduleStatus();
+  }
+
+  Future<void> _refreshScheduleStatus() async {
+    final status = await widget.controller.loadScheduleStatus();
+    if (!mounted) return;
+    setState(() => _scheduleStatus = _scheduleStatusLabel(status));
+  }
+
+  static String _scheduleStatusLabel(Map<String, Object?> status) {
+    if (status['running'] == true) return 'Backup running now';
+    if (status['enabled'] != true) return 'Automation not scheduled';
+    final next = (status['nextRunAtMs'] as num?)?.toInt() ?? 0;
+    if (next > 0) {
+      final at = DateTime.fromMillisecondsSinceEpoch(next);
+      final hh = at.hour.toString().padLeft(2, '0');
+      final mm = at.minute.toString().padLeft(2, '0');
+      return 'Next run ~$hh:$mm';
+    }
+    return 'Waiting for Wi-Fi / battery';
+  }
+
+  Future<void> _runScheduleNow() async {
+    setState(() => _scheduleRunBusy = true);
+    final ok = await widget.controller.runScheduleNow();
+    if (!mounted) return;
+    setState(() => _scheduleRunBusy = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? 'Scheduled run queued' : 'Automation bridge unavailable')),
+    );
+    await _refreshScheduleStatus();
   }
 
   Future<void> _save() async {
@@ -327,6 +373,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onBrowse: ctrl.pickCustomFolder,
           onAdd: (path, name) => ctrl.addCustomFolder(relativePath: path, displayName: name),
           onRemove: ctrl.removeCustomFolder,
+        ),
+        const SettingsSectionDivider(),
+        AutomationSection(
+          schedule: _schedule,
+          onChanged: (value) => setState(() => _schedule = value),
+          homeSsidCtrl: _homeSsidCtrl,
+          statusText: _scheduleStatus,
+          runNowBusy: _scheduleRunBusy,
+          onRunNow: _schedule.enabled ? _runScheduleNow : null,
         ),
         const SettingsSectionDivider(),
         SettingsPermissionsSection(

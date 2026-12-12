@@ -97,8 +97,13 @@ dependencies {
     implementation("com.hierynomus:smbj:0.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.slf4j:slf4j-nop:2.0.16")
     implementation("com.github.tdlibx:td:1.8.56")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }
 
 flutter {

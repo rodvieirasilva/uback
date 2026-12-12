@@ -93,6 +93,19 @@ abstract final class AppTestKeys {
   static ValueKey<String> settingsRemoveCustomFolder(String id) =>
       ValueKey(settingsRemoveCustomFolderId(id));
 
+  // Automation section (scheduled backups & gallery auto-sync)
+  static const String automationSectionId = 'automation_section';
+  static const String scheduleEnableId = 'schedule_enable_toggle';
+  static const String scheduleIntervalId = 'schedule_interval_dropdown';
+  static const String scheduleWifiOnlyId = 'schedule_wifi_only_toggle';
+  static const String scheduleChargingOnlyId = 'schedule_charging_only_toggle';
+  static const String scheduleGallerySyncId = 'schedule_gallery_sync_toggle';
+  static const String scheduleHomeSsidId = 'schedule_home_ssid_input';
+  static const String scheduleBatteryFloorId = 'schedule_battery_floor_slider';
+  static const String schedulePresetSummaryId = 'schedule_preset_summary';
+  static const String scheduleRunNowId = 'schedule_run_now_btn';
+  static const String scheduleStatusId = 'schedule_status_label';
+
   // ValueKeys for Flutter finder convenience
   static const ValueKey<String> modeCopy = ValueKey(modeCopyId);
   static const ValueKey<String> modeCrop = ValueKey(modeCropId);
@@ -162,6 +175,18 @@ abstract final class AppTestKeys {
   static const ValueKey<String> settingsCustomFolderName = ValueKey(settingsCustomFolderNameId);
   static const ValueKey<String> settingsBrowseCustomFolder = ValueKey(settingsBrowseCustomFolderId);
   static const ValueKey<String> settingsAddCustomFolder = ValueKey(settingsAddCustomFolderId);
+
+  static const ValueKey<String> automationSection = ValueKey(automationSectionId);
+  static const ValueKey<String> scheduleEnable = ValueKey(scheduleEnableId);
+  static const ValueKey<String> scheduleInterval = ValueKey(scheduleIntervalId);
+  static const ValueKey<String> scheduleWifiOnly = ValueKey(scheduleWifiOnlyId);
+  static const ValueKey<String> scheduleChargingOnly = ValueKey(scheduleChargingOnlyId);
+  static const ValueKey<String> scheduleGallerySync = ValueKey(scheduleGallerySyncId);
+  static const ValueKey<String> scheduleHomeSsid = ValueKey(scheduleHomeSsidId);
+  static const ValueKey<String> scheduleBatteryFloor = ValueKey(scheduleBatteryFloorId);
+  static const ValueKey<String> schedulePresetSummary = ValueKey(schedulePresetSummaryId);
+  static const ValueKey<String> scheduleRunNow = ValueKey(scheduleRunNowId);
+  static const ValueKey<String> scheduleStatus = ValueKey(scheduleStatusId);
 }
 
 /// Wraps a widget with a Semantics identifier so both Flutter tests and native UIAutomator

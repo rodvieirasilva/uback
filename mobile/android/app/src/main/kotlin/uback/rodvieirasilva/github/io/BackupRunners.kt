@@ -23,7 +23,7 @@ object BackupRunners {
         val onResetFileTimer: (Long) -> Unit,
         val onFatalError: (fileName: String, message: String) -> Unit,
         val onCancelled: (fileName: String) -> Unit,
-        val onCompleted: () -> Unit,
+        val onCompleted: (deadlineReached: Boolean) -> Unit,
         val onTouchActivity: () -> Unit,
     )
 
@@ -59,7 +59,17 @@ object BackupRunners {
         }
         RemoteStateSync.pullAndMergeFromS3(context, s3Cfg, request.deviceFolder)
         val zone = ZoneId.systemDefault()
+        val deadlineAtMs = if (request.maxRunMinutes > 0) {
+            android.os.SystemClock.elapsedRealtime() + request.maxRunMinutes * 60_000L
+        } else {
+            0L
+        }
+        var deadlineReached = false
         for (item in request.items) {
+            if (deadlineAtMs > 0L && android.os.SystemClock.elapsedRealtime() >= deadlineAtMs) {
+                deadlineReached = true
+                break
+            }
             if (BackupSessionBus.cancelRequested.get()) {
                 cb.onCancelled(item.fileName)
                 return
@@ -96,7 +106,7 @@ object BackupRunners {
                 cb.onItemError(item, e.message ?: e.javaClass.simpleName)
             }
         }
-        cb.onCompleted()
+        cb.onCompleted(deadlineReached)
     }
 
     /**

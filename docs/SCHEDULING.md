@@ -225,3 +225,29 @@ real home network.
 
 Every phase ends with `mise run analyze`, `mise run coverage`, and (from phase 3)
 `mise run test-e2e`; `mise run secrets` before committing.
+
+## Implementation status
+
+Phases 0-6 are implemented:
+
+* **Dart**: `ScheduleSettings` (`mobile/lib/core/config/schedule_settings.dart`), persistence in
+  `AppSettingsRepository`, `ScheduleBridge` on `uback/native`, gallery presets in
+  `mobile/lib/core/backup/media_source.dart`, and the Automation section
+  (`mobile/lib/ui/widgets/automation_section.dart`, test IDs in `test_keys.dart`).
+* **Kotlin**: `ScheduleConfig`, `ScheduleConfigStore` (AES-256-GCM via AndroidKeyStore),
+  `ScheduleDecision` (pure), `NetworkGate`, `HomeNetworkProbe`, `BatteryGate`,
+  `BackupSchedulerWorker`, `ScheduleWork` and the debug-only `ScheduleDebugReceiver`.
+* **Observability**: `ExecutionSummary.trigger` (`manual` / `scheduled` / `gallery_sync`) and a
+  `partial` status when the per-run soft deadline stops a batch (the checkpoint resumes next run).
+* **Tests**: `mobile/test/schedule_settings_test.dart`, `mobile/test/settings_automation_test.dart`,
+  `mobile/android/app/src/test/.../Schedule*Test.kt`, `HomeNetworkProbeTest.kt`, and the
+  Keystore instrumented test `androidTest/.../ScheduleConfigStoreTest.kt`.
+  `mise run test-scripts` also covers the config tree generator.
+
+Phase 7 (E2E) currently covers the Automation UI in `integration_test/app_e2e_test.dart`; a full
+background run can be triggered deterministically on a debug build with:
+
+```bash
+adb shell am broadcast -a uback.rodvieirasilva.github.io.RUN_SCHEDULE
+```
+

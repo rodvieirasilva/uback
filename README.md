@@ -174,11 +174,14 @@ mise run deploy-device   # Build & install debug APK onto connected wireless ADB
 mise run deploy-release  # Build & install release APK onto connected wireless ADB phone
 ```
 
-## Automation (Planned)
+## Automation
 
-Recurrent scheduled backups and Wi-Fi/home-network-gated gallery auto-sync are designed in
-[docs/SCHEDULING.md](docs/SCHEDULING.md) (WorkManager, Keystore-sealed config, battery-aware constraints).
-`[schedule]` defaults (`wifi_only`, `gallery_auto_sync`, `home_ssid`) can already be set per phone profile.
+Recurrent scheduled backups and Wi-Fi/home-network-gated gallery auto-sync are implemented with
+WorkManager, a Keystore-sealed config, and battery-aware constraints (see
+[docs/SCHEDULING.md](docs/SCHEDULING.md)). Configure them in **Settings → Automation**:
+enable scheduled backups, pick a frequency, optionally require your home SSID, and choose a
+gallery preset (`gallery`, `gallery + chats`, current selection, or custom).
+`[schedule]` defaults (`wifi_only`, `gallery_auto_sync`, `home_ssid`) can still be set per phone profile.
 
 ## Project Layout
 - `docs/RELEASE.md` — Version bump, screenshot refresh, and release checklist

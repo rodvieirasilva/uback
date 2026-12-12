@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/app_config.dart';
 import '../config/custom_folder_config.dart';
+import '../config/schedule_settings.dart';
 import '../config/smb_destination_config.dart';
 import 'backup_destination.dart';
 import 'image_video_media_exporter.dart';
@@ -460,12 +461,53 @@ class BackupController extends ChangeNotifier {
     _settings = updated;
     _rebuildMediaSources();
     await _settingsRepo.save(updated);
+    await _syncSchedule(updated);
     _connectionResult = null;
     notifyListeners();
     if (keyChanged && _permissions.hasMedia) {
       unawaited(refreshSourceStats());
     }
   }
+
+  ScheduleBridge? get _scheduleBridge =>
+      _bridge is ScheduleBridge ? _bridge as ScheduleBridge : null;
+
+  Set<String> _scheduleSourceIds(ScheduleSettings schedule, AppSettings settings) {
+    final available = _allRegisteredLeafIds;
+    if (!schedule.galleryAutoSync) {
+      return settings.enabledSourceIds.where(available.contains).toSet();
+    }
+    return GalleryPresets.resolve(
+      schedule.sourcePreset,
+      currentEnabled: settings.enabledSourceIds,
+      availableIds: available,
+    );
+  }
+
+  /// Seals the automation config natively and (re)enqueues periodic work.
+  Future<void> _syncSchedule(AppSettings settings) async {
+    final bridge = _scheduleBridge;
+    if (bridge == null) return;
+    final schedule = settings.schedule;
+    if (!schedule.enabled) {
+      await bridge.clearScheduleConfig();
+      return;
+    }
+    await bridge.saveScheduleConfig(
+      schedule.toNativeConfig(
+        destination: settings.toSmbMap(),
+        enabledSourceIds: _scheduleSourceIds(schedule, settings),
+        deviceFolder: resolvedDeviceFolder,
+        whatsappKey: settings.whatsappKey,
+        customFolders: settings.customFolders.map((f) => f.toMap()).toList(),
+      ),
+    );
+  }
+
+  Future<Map<String, Object?>> loadScheduleStatus() async =>
+      _scheduleBridge?.getScheduleStatus() ?? const {};
+
+  Future<bool> runScheduleNow() async => _scheduleBridge?.runScheduleNow() ?? false;
 
   Future<AppSettings> resetSettingsToDefaults() async {
     _settings = await _settingsRepo.resetToDefaults();
@@ -474,6 +516,7 @@ class BackupController extends ChangeNotifier {
     _checkpointCursor = null;
     _completedInActiveRun = 0;
     _rebuildMediaSources();
+    await _syncSchedule(_settings);
     _connectionResult = null;
     notifyListeners();
     if (_permissions.hasMedia) {

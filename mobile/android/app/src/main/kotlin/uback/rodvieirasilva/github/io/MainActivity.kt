@@ -341,6 +341,7 @@ class MainActivity : FlutterActivity() {
                 val mode = call.argument<String>("mode") ?: "copy"
                 val deviceFolder = call.argument<String>("deviceFolder") ?: "android"
                 val rawItems = call.argument<List<Map<*, *>>>("items") ?: emptyList()
+                val trigger = call.argument<String>("trigger") ?: "manual"
 
                 if (smbMap == null) {
                     result.error("INVALID_ARGS", "Missing smbConfig", null)
@@ -386,6 +387,7 @@ class MainActivity : FlutterActivity() {
                     destinationType = destType,
                     s3Config = s3Cfg,
                     smbParallelEnabled = parallelEnabled,
+                    trigger = trigger,
                 )
 
                 val intent = Intent(this, BackupForegroundService::class.java).apply {
@@ -424,6 +426,58 @@ class MainActivity : FlutterActivity() {
 
             "getBackupStatus" -> {
                 result.success(BackupSessionBus.latestEvent)
+            }
+
+            "scheduleSaveConfig" -> {
+                val raw = call.arguments as? Map<*, *>
+                if (raw == null) {
+                    result.error("INVALID_ARGS", "Expected schedule config map", null)
+                    return
+                }
+                val config = ScheduleConfig.fromMap(
+                    raw,
+                    parseCustomFolders(call.argument<List<*>>("customFolders")),
+                )
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) {
+                        ScheduleConfigStore.save(applicationContext, config)
+                    }
+                    if (!saved) {
+                        result.success(
+                            mapOf("ok" to false, "message" to "Unable to seal schedule config"),
+                        )
+                        return@launch
+                    }
+                    if (config.enabled) {
+                        ScheduleWork.enqueue(applicationContext, config)
+                    } else {
+                        ScheduleWork.cancel(applicationContext)
+                    }
+                    result.success(mapOf("ok" to true, "enabled" to config.enabled))
+                }
+            }
+
+            "scheduleClearConfig" -> {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        ScheduleConfigStore.clear(applicationContext)
+                        ScheduleWork.cancel(applicationContext)
+                    }
+                    result.success(true)
+                }
+            }
+
+            "scheduleGetStatus" -> {
+                scope.launch {
+                    result.success(
+                        withContext(Dispatchers.IO) { ScheduleWork.status(applicationContext) },
+                    )
+                }
+            }
+
+            "scheduleRunNow" -> {
+                ScheduleWork.runNow(applicationContext)
+                result.success(true)
             }
 
             else -> result.notImplemented()

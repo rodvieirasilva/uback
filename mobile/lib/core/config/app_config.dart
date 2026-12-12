@@ -6,6 +6,7 @@ import '../backup/media_source.dart';
 import '../utils/path_sanitizer.dart';
 import 'custom_folder_config.dart';
 import 'key_value_store.dart';
+import 'schedule_settings.dart';
 import 'smb_destination_config.dart';
 import 'source_tree_config.dart';
 
@@ -45,6 +46,10 @@ class CompileTimeDefaults {
       String.fromEnvironment('UBACK_SOURCE_TREE', defaultValue: '');
   static const String homeSsid =
       String.fromEnvironment('UBACK_HOME_SSID', defaultValue: '');
+  static const bool scheduleWifiOnly =
+      bool.fromEnvironment('UBACK_SCHEDULE_WIFI_ONLY', defaultValue: true);
+  static const bool scheduleGallerySync =
+      bool.fromEnvironment('UBACK_SCHEDULE_GALLERY_SYNC', defaultValue: true);
   static const String appVersion =
       String.fromEnvironment('UBACK_APP_VERSION', defaultValue: '1.3.0');
   static const String buildDate =
@@ -108,6 +113,11 @@ class CompileTimeDefaults {
       enabledSourceIds: configuredSources.isConfigured
           ? configuredSources.defaultEnabledIds
           : defaultEnabledMediaSourceIds,
+      schedule: ScheduleSettings(
+        wifiOnly: scheduleWifiOnly,
+        galleryAutoSync: scheduleGallerySync,
+        homeSsid: homeSsid,
+      ),
     );
   }
 }
@@ -138,6 +148,7 @@ class AppSettings {
   final String deviceFolderOverride;
   final Set<String> enabledSourceIds;
   final List<CustomFolderConfig> customFolders;
+  final ScheduleSettings schedule;
 
   const AppSettings({
     this.destinationType = SmbNasDestination.typeId,
@@ -165,6 +176,7 @@ class AppSettings {
     required this.deviceFolderOverride,
     this.enabledSourceIds = defaultEnabledMediaSourceIds,
     this.customFolders = const [],
+    this.schedule = const ScheduleSettings(),
   });
 
   bool isSourceEnabled(String sourceId) => enabledSourceIds.contains(sourceId);
@@ -246,6 +258,7 @@ class AppSettings {
     String? deviceFolderOverride,
     Set<String>? enabledSourceIds,
     List<CustomFolderConfig>? customFolders,
+    ScheduleSettings? schedule,
   }) {
     return AppSettings(
       destinationType: destinationType ?? this.destinationType,
@@ -273,6 +286,7 @@ class AppSettings {
       deviceFolderOverride: deviceFolderOverride ?? this.deviceFolderOverride,
       enabledSourceIds: enabledSourceIds ?? this.enabledSourceIds,
       customFolders: customFolders ?? this.customFolders,
+      schedule: schedule ?? this.schedule,
     );
   }
 }
@@ -296,6 +310,16 @@ class AppSettingsRepository {
   static const _kDeviceOverride = 'uback_device_override';
   static const _kEnabledSources = 'uback_enabled_sources';
   static const _kCustomFolders = 'uback_custom_folders';
+  static const _kScheduleEnabled = 'uback_schedule_enabled';
+  static const _kScheduleInterval = 'uback_schedule_interval_minutes';
+  static const _kScheduleWifiOnly = 'uback_schedule_wifi_only';
+  static const _kScheduleChargingOnly = 'uback_schedule_charging_only';
+  static const _kScheduleHomeSsid = 'uback_schedule_home_ssid';
+  static const _kScheduleGallerySync = 'uback_schedule_gallery_sync';
+  static const _kSchedulePreset = 'uback_schedule_preset';
+  static const _kScheduleBatteryFloor = 'uback_schedule_battery_floor';
+  static const _kScheduleBatchLimit = 'uback_schedule_batch_limit';
+  static const _kScheduleMaxRun = 'uback_schedule_max_run_minutes';
   static const _kCheckpointQueue = 'uback_checkpoint_queue';
   static const _kCheckpointCursor = 'uback_checkpoint_cursor';
 
@@ -355,6 +379,48 @@ class AppSettingsRepository {
   static Set<String> _parseCsvSet(String raw) =>
       raw.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
 
+  static bool _parseBool(String? raw, bool fallback) =>
+      raw == null ? fallback : raw == 'true';
+
+  Future<ScheduleSettings> _loadSchedule() async {
+    final defaults = _defaults.schedule;
+    final enabled = await _plainStore.read(_kScheduleEnabled);
+    final interval = await _plainStore.read(_kScheduleInterval);
+    final wifiOnly = await _plainStore.read(_kScheduleWifiOnly);
+    final chargingOnly = await _plainStore.read(_kScheduleChargingOnly);
+    final homeSsid = await _plainStore.read(_kScheduleHomeSsid);
+    final gallerySync = await _plainStore.read(_kScheduleGallerySync);
+    final preset = await _plainStore.read(_kSchedulePreset);
+    final batteryFloor = await _plainStore.read(_kScheduleBatteryFloor);
+    final batchLimit = await _plainStore.read(_kScheduleBatchLimit);
+    final maxRun = await _plainStore.read(_kScheduleMaxRun);
+    return ScheduleSettings(
+      enabled: _parseBool(enabled, defaults.enabled),
+      intervalMinutes: int.tryParse(interval ?? '') ?? defaults.intervalMinutes,
+      wifiOnly: _parseBool(wifiOnly, defaults.wifiOnly),
+      chargingOnly: _parseBool(chargingOnly, defaults.chargingOnly),
+      homeSsid: homeSsid ?? defaults.homeSsid,
+      galleryAutoSync: _parseBool(gallerySync, defaults.galleryAutoSync),
+      sourcePreset: preset ?? defaults.sourcePreset,
+      batteryFloorPercent: int.tryParse(batteryFloor ?? '') ?? defaults.batteryFloorPercent,
+      batchLimit: int.tryParse(batchLimit ?? '') ?? defaults.batchLimit,
+      maxRunMinutes: int.tryParse(maxRun ?? '') ?? defaults.maxRunMinutes,
+    );
+  }
+
+  Future<void> _saveSchedule(ScheduleSettings schedule) async {
+    await _plainStore.write(_kScheduleEnabled, schedule.enabled.toString());
+    await _plainStore.write(_kScheduleInterval, schedule.intervalMinutes.toString());
+    await _plainStore.write(_kScheduleWifiOnly, schedule.wifiOnly.toString());
+    await _plainStore.write(_kScheduleChargingOnly, schedule.chargingOnly.toString());
+    await _plainStore.write(_kScheduleHomeSsid, schedule.homeSsid.trim());
+    await _plainStore.write(_kScheduleGallerySync, schedule.galleryAutoSync.toString());
+    await _plainStore.write(_kSchedulePreset, schedule.sourcePreset);
+    await _plainStore.write(_kScheduleBatteryFloor, schedule.batteryFloorPercent.toString());
+    await _plainStore.write(_kScheduleBatchLimit, schedule.batchLimit.toString());
+    await _plainStore.write(_kScheduleMaxRun, schedule.maxRunMinutes.toString());
+  }
+
   Future<AppSettings> load() async {
     final destinationType = await _plainStore.read(_kDestinationType);
     final lastExporterId = await _plainStore.read(_kLastExporterId);
@@ -376,6 +442,7 @@ class AppSettingsRepository {
     final extraDestinationsRaw = await _plainStore.read(_kExtraDestinations);
     final enabledSourcesRaw = await _plainStore.read(_kEnabledSources);
     final customFoldersRaw = await _plainStore.read(_kCustomFolders);
+    final schedule = await _loadSchedule();
 
     final enabledSourceIds = enabledSourcesRaw != null
         ? _migrateLegacySources(_parseCsvSet(enabledSourcesRaw))
@@ -471,6 +538,7 @@ class AppSettingsRepository {
       deviceFolderOverride: deviceOverride ?? _defaults.deviceFolderOverride,
       enabledSourceIds: enabledSourceIds,
       customFolders: customFolders,
+      schedule: schedule,
     );
   }
 
@@ -509,6 +577,7 @@ class AppSettingsRepository {
       _kCustomFolders,
       CustomFolderConfig.encodeList(settings.customFolders),
     );
+    await _saveSchedule(settings.schedule);
 
     await _secureStore.write(_kSecretUser, settings.username.trim());
     await _secureStore.write(_kSecretPass, settings.password);
@@ -543,6 +612,16 @@ class AppSettingsRepository {
       _kExtraDestinations,
       _kEnabledSources,
       _kCustomFolders,
+      _kScheduleEnabled,
+      _kScheduleInterval,
+      _kScheduleWifiOnly,
+      _kScheduleChargingOnly,
+      _kScheduleHomeSsid,
+      _kScheduleGallerySync,
+      _kSchedulePreset,
+      _kScheduleBatteryFloor,
+      _kScheduleBatchLimit,
+      _kScheduleMaxRun,
       _kCheckpointQueue,
       _kCheckpointCursor,
     ]) {

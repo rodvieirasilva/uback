@@ -114,6 +114,8 @@ class ParseConfigTest(unittest.TestCase):
             defines = parse_config.build_defines(self.root, data, "")
         self.assertEqual(defines["UBACK_SOURCE_TREE"], "")
         self.assertEqual(defines["UBACK_WHATSAPP_KEY"], "")
+        self.assertEqual(defines["UBACK_SCHEDULE_WIFI_ONLY"], "true")
+        self.assertEqual(defines["UBACK_SCHEDULE_GALLERY_SYNC"], "true")
 
     def test_whatsapp_key_override_from_env_is_used_without_touching_config(self) -> None:
         data = parse_config.load_config(self.config_path, "")

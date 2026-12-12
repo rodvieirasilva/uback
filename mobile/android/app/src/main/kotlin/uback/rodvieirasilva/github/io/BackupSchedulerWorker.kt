@@ -1,0 +1,123 @@
+package uback.rodvieirasilva.github.io
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * Periodic entry point for automated backups: loads the sealed config, applies the
+ * network/home/battery gates, discovers media oldest-first, then hands the existing
+ * [BackupForegroundService] a [BackupJobRequest] (copy mode only).
+ */
+class BackupSchedulerWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val config = ScheduleConfigStore.load(applicationContext)
+        if (config == null) {
+            if (ScheduleConfigStore.hasConfig(applicationContext)) {
+                // Key invalidated or data restored elsewhere: stop retrying until reconfigured.
+                ScheduleConfigStore.clear(applicationContext)
+                ScheduleWork.cancel(applicationContext)
+                ScheduleNotifications.notifyReconfigure(applicationContext)
+            }
+            return Result.success()
+        }
+        if (!config.enabled) return Result.success()
+        if (!config.isConfigured) {
+            ScheduleWork.cancel(applicationContext)
+            ScheduleNotifications.notifyReconfigure(applicationContext)
+            return Result.failure()
+        }
+
+        val decision = withContext(Dispatchers.IO) {
+            ScheduleDecisionEngine.decide(
+                ScheduleDecisionInput(
+                    wifiConnected = NetworkGate.isWifiConnected(applicationContext),
+                    wifiOnly = config.wifiOnly,
+                    nasReachable = HomeNetworkProbe.canReach(config.host, config.port),
+                    batteryPercent = BatteryGate.batteryPercent(applicationContext),
+                    charging = BatteryGate.isCharging(applicationContext),
+                    chargingOnly = config.chargingOnly,
+                    batteryFloorPercent = config.batteryFloorPercent,
+                    backupRunning = BackupSessionBus.isRunning.get(),
+                    homeSsidMatched = config.homeSsid
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { HomeNetworkProbe.currentSsid(applicationContext) == it },
+                ),
+            )
+        }
+        if (decision != ScheduleDecision.RUN) return Result.success()
+
+        return runCatching {
+            setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
+            val items = withContext(Dispatchers.IO) {
+                MediaDiscovery.discover(
+                    context = applicationContext,
+                    enabledSources = config.enabledSourceIds,
+                    customFolders = config.customFolders,
+                    perSourceLimit = config.batchLimit,
+                    whatsappKey = config.whatsappKey,
+                )
+                    .sortedBy { it.createdAtMs }
+                    .take(config.batchLimit)
+            }
+            if (items.isEmpty()) return@runCatching Result.success()
+
+            BackupSessionBus.pendingRequest = BackupJobRequest(
+                smbConfig = config.toSmbConfig(),
+                mode = "copy",
+                deviceFolder = config.deviceFolder,
+                items = items.map { it.toPayload() },
+                destinationType = config.destinationType,
+                s3Config = if (config.destinationType == "s3") config.toS3Config() else null,
+                trigger = if (config.galleryAutoSync) "gallery_sync" else "scheduled",
+                maxRunMinutes = config.maxRunMinutes,
+            )
+            ContextCompat.startForegroundService(
+                applicationContext,
+                android.content.Intent(
+                    applicationContext,
+                    BackupForegroundService::class.java,
+                ).apply { action = BackupForegroundService.ACTION_START },
+            )
+            awaitRunOutcome(config.maxRunMinutes)
+            Result.success()
+        }.getOrElse {
+            ScheduleNotifications.notifyRetry(applicationContext)
+            Result.retry()
+        }
+    }
+
+    /** Keeps the worker alive (bounded) while the foreground service transfers. */
+    private suspend fun awaitRunOutcome(maxRunMinutes: Int) {
+        val timeoutMs = maxRunMinutes.coerceAtLeast(1) * 60_000L
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        delay(2_000L)
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (!BackupSessionBus.isRunning.get()) return
+            delay(2_000L)
+        }
+    }
+
+    private fun DiscoveredMediaItem.toPayload(): BackupItemPayload = BackupItemPayload(
+        id = id,
+        contentUri = contentUri,
+        fileName = fileName,
+        localPath = localPath,
+        sourceFolder = sourceFolder,
+        sizeBytes = sizeBytes,
+        createdAtMs = createdAtMs,
+        isSnapshot = isSnapshot,
+        isReadOnly = isReadOnly,
+        deltaScope = deltaScope,
+        deltaMaxRowId = deltaMaxRowId,
+    )
+}

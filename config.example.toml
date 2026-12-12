@@ -40,7 +40,7 @@ api_hash = ""
 phone_number = ""
 password = ""
 
-# Defaults for the planned automation features (see docs/SCHEDULING.md).
+# Defaults for scheduled backups & gallery auto-sync (Settings → Automation).
 [schedule]
 wifi_only = true
 gallery_auto_sync = true

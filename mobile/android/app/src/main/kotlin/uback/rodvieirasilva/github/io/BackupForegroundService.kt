@@ -52,6 +52,10 @@ data class BackupJobRequest(
     val s3Config: S3BackupClient.S3Config? = null,
     val smbParallelEnabled: Boolean = false,
     val smbParallelWorkers: Int = 3,
+    /** `manual`, `scheduled` or `gallery_sync` (recorded in the remote execution history). */
+    val trigger: String = "manual",
+    /** Soft per-run deadline enforced between items (0 = unlimited). */
+    val maxRunMinutes: Int = 0,
 )
 
 object BackupSessionBus {
@@ -267,6 +271,12 @@ class BackupForegroundService : Service() {
         val runStartedAtMs = System.currentTimeMillis()
         val runSources = request.items.map { it.sourceFolder }.distinct().sorted()
         var finalRunStatus = "completed"
+        var deadlineReached = false
+        val deadlineAtMs = if (request.maxRunMinutes > 0) {
+            SystemClock.elapsedRealtime() + request.maxRunMinutes * 60_000L
+        } else {
+            0L
+        }
         var transferred = 0
         var skipped = 0
         var failed = 0
@@ -464,6 +474,7 @@ class BackupForegroundService : Service() {
                     bytesTransferred = completedBytes,
                     errorCount = errors.size,
                     sources = runSources,
+                    trigger = request.trigger,
                 ),
             )
         }
@@ -492,10 +503,12 @@ class BackupForegroundService : Service() {
                 recordExecutionSummary("cancelled")
                 emitProgress(state = "cancelled", stage = "cancelled", currentFile = fileName)
             },
-            onCompleted = {
+            onCompleted = { batchDeadlineReached ->
+                if (batchDeadlineReached) deadlineReached = true
                 val finalState = if (failed > 0) "error" else "completed"
-                recordExecutionSummary(finalState)
-                emitProgress(state = finalState, stage = finalState, currentFile = "")
+                val status = if (deadlineReached) "partial" else finalState
+                recordExecutionSummary(status)
+                emitProgress(state = finalState, stage = status, currentFile = "")
             },
             onTouchActivity = {},
         )
@@ -565,6 +578,10 @@ class BackupForegroundService : Service() {
             )
 
             for (item in sequentialItems) {
+                if (deadlineAtMs > 0L && SystemClock.elapsedRealtime() >= deadlineAtMs) {
+                    deadlineReached = true
+                    break
+                }
                 val pauseGate = {
                     BackupSessionBus.waitIfPaused(
                         onEnterPaused = {
@@ -728,7 +745,11 @@ class BackupForegroundService : Service() {
                 }
             }
 
-            finalRunStatus = if (failed > 0) "error" else "completed"
+            finalRunStatus = when {
+                failed > 0 -> "error"
+                deadlineReached -> "partial"
+                else -> "completed"
+            }
             recordExecutionSummary(finalRunStatus)
             executionRecorded = true
             RemoteStateSync.pushStateToSmb(
@@ -737,7 +758,7 @@ class BackupForegroundService : Service() {
                 basePath = request.smbConfig.basePath,
                 deviceFolder = request.deviceFolder,
             )
-            emitProgress(state = "completed", stage = "completed", currentFile = "")
+            emitProgress(state = "completed", stage = finalRunStatus, currentFile = "")
         } catch (e: Throwable) {
             android.util.Log.e("UBack", "Fatal SMB backup session error", e)
             finalRunStatus = "error"

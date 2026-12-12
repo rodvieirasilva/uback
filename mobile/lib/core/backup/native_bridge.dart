@@ -54,7 +54,16 @@ abstract class NativeBackupBridge {
   Stream<BackupProgress> progressStream();
 }
 
-class MethodChannelNativeBridge implements NativeBackupBridge {
+/// Automation API kept separate from [NativeBackupBridge] so lightweight fakes
+/// don't have to implement scheduling.
+abstract class ScheduleBridge {
+  Future<bool> saveScheduleConfig(Map<String, Object?> config);
+  Future<void> clearScheduleConfig();
+  Future<Map<String, Object?>> getScheduleStatus();
+  Future<bool> runScheduleNow();
+}
+
+class MethodChannelNativeBridge implements NativeBackupBridge, ScheduleBridge {
   static const MethodChannel _methodChannel = MethodChannel('uback/native');
   static const EventChannel _eventChannel = EventChannel('uback/progress');
 
@@ -211,6 +220,34 @@ class MethodChannelNativeBridge implements NativeBackupBridge {
       }
       return const BackupProgress();
     });
+  }
+
+  @override
+  Future<bool> saveScheduleConfig(Map<String, Object?> config) async {
+    final raw = await _methodChannel.invokeMapMethod<Object?, Object?>(
+      'scheduleSaveConfig',
+      config,
+    );
+    return raw?['ok'] == true;
+  }
+
+  @override
+  Future<void> clearScheduleConfig() async {
+    await _methodChannel.invokeMethod<void>('scheduleClearConfig');
+  }
+
+  @override
+  Future<Map<String, Object?>> getScheduleStatus() async {
+    final raw = await _methodChannel.invokeMapMethod<Object?, Object?>('scheduleGetStatus');
+    return raw == null
+        ? const {}
+        : raw.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  @override
+  Future<bool> runScheduleNow() async {
+    final ok = await _methodChannel.invokeMethod<bool>('scheduleRunNow');
+    return ok == true;
   }
 
   static Map<String, String?> _parseTelegramAuth(Map<Object?, Object?>? raw) => {

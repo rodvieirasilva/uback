@@ -155,6 +155,8 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_TELEGRAM_PASSWORD": str(telegram.get("password", "")),
         "UBACK_DEVICE_FOLDER": str(device.get("folder", "")),
         "UBACK_HOME_SSID": str(schedule.get("home_ssid", "")),
+        "UBACK_SCHEDULE_WIFI_ONLY": "true" if bool(schedule.get("wifi_only", True)) else "false",
+        "UBACK_SCHEDULE_GALLERY_SYNC": "true" if bool(schedule.get("gallery_auto_sync", True)) else "false",
         "UBACK_SOURCE_TREE": json.dumps(source_tree, separators=(",", ":")) if source_tree else "",
         "UBACK_APP_VERSION": read_pubspec_version(repo_root),
         "UBACK_BUILD_DATE": read_build_date(repo_root),

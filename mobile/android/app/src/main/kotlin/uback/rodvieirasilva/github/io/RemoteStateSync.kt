@@ -45,6 +45,7 @@ object RemoteStateSync {
         val bytesTransferred: Long,
         val errorCount: Int,
         val sources: List<String>,
+        val trigger: String = "manual",
     ) {
         fun toJson(): JSONObject = JSONObject()
             .put("startedAtMs", startedAtMs)
@@ -62,6 +63,7 @@ object RemoteStateSync {
             .put("bytesTransferred", bytesTransferred)
             .put("errorCount", errorCount)
             .put("sources", JSONArray(sources))
+            .put("trigger", trigger)
     }
 
     @Synchronized
