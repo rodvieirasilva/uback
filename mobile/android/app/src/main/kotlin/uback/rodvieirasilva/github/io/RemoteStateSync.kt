@@ -178,7 +178,9 @@ object RemoteStateSync {
         var mergedCount = 0
         val root = runCatching { JSONObject(jsonStr) }.getOrNull() ?: return 0
 
-        // 1. Merge WhatsApp watermarks (monotonically increasing)
+        // 1. Merge WhatsApp watermarks & per-table cursors (monotonically increasing).
+        // Per-table cursors may legitimately be 0 (full import), so a remote value wins when it is
+        // greater OR when the key is absent locally.
         val waObj = root.optJSONObject("whatsapp")
         if (waObj != null) {
             val waPrefs = context.getSharedPreferences(WA_PREFS, Context.MODE_PRIVATE)
@@ -187,8 +189,9 @@ object RemoteStateSync {
             while (keys.hasNext()) {
                 val k = keys.next()
                 val remoteVal = waObj.optLong(k, 0L)
+                val hasLocal = waPrefs.contains(k)
                 val localVal = waPrefs.getLong(k, 0L)
-                if (remoteVal > localVal) {
+                if (!hasLocal || remoteVal > localVal) {
                     editor.putLong(k, remoteVal)
                     mergedCount++
                 }

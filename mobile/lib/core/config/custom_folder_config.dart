@@ -4,28 +4,39 @@ import '../utils/path_sanitizer.dart';
 
 /// User-defined folder under external storage (e.g. `DJI/Media`, `GoPro`, `Scans`)
 /// exposed as a first-class toggleable [MediaSource].
+///
+/// Also used by build-time configured exporters (`[sources]` in `config.toml`), which may
+/// override the remote sub-path and filter included files by glob patterns.
 class CustomFolderConfig {
   final String id;
   final String slug;
   final String displayName;
   final String relativePath;
 
+  /// Optional destination sub-path override (defaults to `custom/<slug>` natively).
+  final String? remoteSubpath;
+
+  /// Optional file-name globs (e.g. `*.mp4`, `IMG_*`) limiting what is backed up.
+  final List<String> includePatterns;
+
+  /// Optional media kind filter (`image`, `video`, `audio`, `document`, `other`).
+  final List<String> mediaKinds;
+
   const CustomFolderConfig({
     required this.id,
     required this.slug,
     required this.displayName,
     required this.relativePath,
+    this.remoteSubpath,
+    this.includePatterns = const [],
+    this.mediaKinds = const [],
   });
 
   factory CustomFolderConfig.create({
     required String relativePath,
     String? displayName,
   }) {
-    final cleanRel = relativePath
-        .replaceAll('\\', '/')
-        .replaceFirst(RegExp(r'^/storage/emulated/\d+/'), '')
-        .replaceFirst(RegExp(r'^/sdcard/'), '')
-        .replaceAll(RegExp(r'^/+|/+$'), '');
+    final cleanRel = _cleanRelativePath(relativePath);
     final fallbackName = cleanRel.split('/').where((s) => s.isNotEmpty).lastOrNull ?? 'Custom';
     final name = (displayName != null && displayName.trim().isNotEmpty)
         ? displayName.trim()
@@ -39,18 +50,80 @@ class CustomFolderConfig {
     );
   }
 
-  factory CustomFolderConfig.fromMap(Map<String, dynamic> map) => CustomFolderConfig(
-        id: (map['id'] as String?) ?? '',
-        slug: (map['slug'] as String?) ?? 'custom',
-        displayName: (map['displayName'] as String?) ?? 'Custom',
-        relativePath: (map['relativePath'] as String?) ?? '',
-      );
+  static String _cleanRelativePath(String raw) => raw
+      .replaceAll('\\', '/')
+      .replaceFirst(RegExp(r'^/storage/emulated/\d+/'), '')
+      .replaceFirst(RegExp(r'^/sdcard/'), '')
+      .replaceAll(RegExp(r'^/+|/+$'), '');
+
+  /// Builds a folder spec for a declarative `[sources]` exporter.
+  factory CustomFolderConfig.configured({
+    required String relativePath,
+    required String displayName,
+    String? id,
+    String? slug,
+    String? remoteSubpath,
+    List<String> includePatterns = const [],
+    List<String> mediaKinds = const [],
+  }) {
+    final cleanRel = _cleanRelativePath(relativePath);
+    final derivedSlug = PathSanitizer.sanitizeSourceFolder(
+      (slug != null && slug.trim().isNotEmpty)
+          ? slug.trim()
+          : cleanRel.replaceAll('/', '-'),
+    );
+    final cleanSubpath = (remoteSubpath ?? '')
+        .replaceAll('\\', '/')
+        .split('/')
+        .where((s) => s.isNotEmpty && s != '.' && s != '..')
+        .join('/');
+    final cleanKinds = mediaKinds
+        .map((k) => k.trim().toLowerCase())
+        .where((k) => k.isNotEmpty)
+        .toList(growable: false);
+    return CustomFolderConfig(
+      id: (id != null && id.trim().isNotEmpty) ? id.trim() : 'custom.$derivedSlug',
+      slug: derivedSlug,
+      displayName: displayName.trim().isEmpty ? derivedSlug : displayName.trim(),
+      relativePath: cleanRel,
+      remoteSubpath: cleanSubpath.isEmpty ? null : cleanSubpath,
+      includePatterns: includePatterns
+          .map((p) => p.trim())
+          .where((p) => p.isNotEmpty)
+          .toList(growable: false),
+      mediaKinds: cleanKinds,
+    );
+  }
+
+  factory CustomFolderConfig.fromMap(Map<String, dynamic> map) {
+    final rawSubpath = (map['remoteSubpath'] as String?)?.trim() ?? '';
+    return CustomFolderConfig(
+      id: (map['id'] as String?) ?? '',
+      slug: (map['slug'] as String?) ?? 'custom',
+      displayName: (map['displayName'] as String?) ?? 'Custom',
+      relativePath: (map['relativePath'] as String?) ?? '',
+      remoteSubpath: rawSubpath.isEmpty ? null : rawSubpath,
+      includePatterns: ((map['includePatterns'] as List?) ?? const [])
+          .whereType<String>()
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false),
+      mediaKinds: ((map['mediaKinds'] as List?) ?? const [])
+          .whereType<String>()
+          .map((e) => e.trim().toLowerCase())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false),
+    );
+  }
 
   Map<String, dynamic> toMap() => {
         'id': id,
         'slug': slug,
         'displayName': displayName,
         'relativePath': relativePath,
+        if (remoteSubpath != null) 'remoteSubpath': remoteSubpath,
+        if (includePatterns.isNotEmpty) 'includePatterns': includePatterns,
+        if (mediaKinds.isNotEmpty) 'mediaKinds': mediaKinds,
       };
 
   static String encodeList(List<CustomFolderConfig> folders) =>

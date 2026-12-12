@@ -1,0 +1,247 @@
+"""Unit tests for parse_config.py profile merging and dart defines."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import tomllib
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import device_configs  # noqa: E402
+import parse_config  # noqa: E402
+import build_device_apks  # noqa: E402
+
+
+BASE_TOML = """
+[destination]
+type = "smb_nas"
+
+[smb]
+host = "192.0.2.10"
+share = "backup"
+base_path = "phones"
+username = "user"
+password = "pw"
+
+[device]
+folder = "base-device"
+
+[telegram]
+enabled = true
+api_id = "123"
+api_hash = "hash"
+
+[profiles.phone_a]
+enable_telegram = false
+
+[profiles.phone_a.device]
+folder = "phone-a"
+
+[profiles.phone_a.smb]
+parallel_enabled = true
+
+[profiles.phone_b.sources]
+exporters = [{ kind = "app", id = "camera.images", group = "photos", enabled = true }]
+
+[profiles.phone_b.sources.groups.camera]
+name = "Camera"
+
+[profiles.phone_b.sources.groups.photos]
+name = "Photos"
+parent = "camera"
+"""
+
+
+class ParseConfigTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "mobile").mkdir()
+        (self.root / "mobile" / "pubspec.yaml").write_text("name: uback\nversion: 1.4.2+7\n")
+        self.config_path = self.root / "config.toml"
+        self.config_path.write_text(BASE_TOML)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_deep_merge_keeps_base_and_replaces_lists(self) -> None:
+        merged = parse_config.deep_merge(
+            {"a": {"b": 1, "c": [1, 2]}, "d": "x"},
+            {"a": {"c": [3], "e": True}},
+        )
+        self.assertEqual(merged, {"a": {"b": 1, "c": [3], "e": True}, "d": "x"})
+
+    def test_load_config_merges_profile_and_legacy_telegram_flag(self) -> None:
+        data = parse_config.load_config(self.config_path, "phone_a")
+        self.assertEqual(data["device"]["folder"], "phone-a")
+        self.assertEqual(data["smb"]["host"], "192.0.2.10")
+        self.assertTrue(data["smb"]["parallel_enabled"])
+        self.assertFalse(data["telegram"]["enabled"])
+        self.assertEqual(data["telegram"]["api_id"], "123")
+
+    def test_load_config_without_profile_keeps_base(self) -> None:
+        data = parse_config.load_config(self.config_path, "")
+        self.assertEqual(data["device"]["folder"], "base-device")
+        self.assertTrue(data["telegram"]["enabled"])
+
+    def test_build_defines_emits_device_folder_and_source_tree(self) -> None:
+        data = parse_config.load_config(self.config_path, "phone_b")
+        defines = parse_config.build_defines(self.root, data, "phone_b")
+        self.assertEqual(defines["UBACK_DEVICE_FOLDER"], "base-device")
+        tree = json.loads(defines["UBACK_SOURCE_TREE"])
+        self.assertEqual(
+            tree["groups"],
+            [
+                {"id": "camera", "name": "Camera", "parent": ""},
+                {"id": "photos", "name": "Photos", "parent": "camera"},
+            ],
+        )
+        self.assertEqual(tree["exporters"][0]["id"], "camera.images")
+        self.assertEqual(tree["exporters"][0]["group"], "photos")
+        self.assertEqual(defines["UBACK_APP_VERSION"], "1.4.2")
+        self.assertEqual(defines["UBACK_PROFILE_NAME"], "phone_b")
+
+    def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
+        data = parse_config.load_config(self.config_path, "")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("UBACK_WHATSAPP_KEY_OVERRIDE", None)
+            defines = parse_config.build_defines(self.root, data, "")
+        self.assertEqual(defines["UBACK_SOURCE_TREE"], "")
+        self.assertEqual(defines["UBACK_WHATSAPP_KEY"], "")
+
+    def test_whatsapp_key_override_from_env_is_used_without_touching_config(self) -> None:
+        data = parse_config.load_config(self.config_path, "")
+        with mock.patch.dict(os.environ, {"UBACK_WHATSAPP_KEY_OVERRIDE": "  abcdef  "}):
+            defines = parse_config.build_defines(self.root, data, "")
+        self.assertEqual(defines["UBACK_WHATSAPP_KEY"], "abcdef")
+
+    def test_resolve_config_path_relative_and_absolute(self) -> None:
+        self.assertEqual(
+            parse_config.resolve_config_path(self.root, "config.x.local.toml"),
+            self.root / "config.x.local.toml",
+        )
+        abs_path = self.root / "elsewhere.toml"
+        self.assertEqual(parse_config.resolve_config_path(self.root, str(abs_path)), abs_path)
+
+
+class DeviceConfigsTest(unittest.TestCase):
+    def test_dump_toml_round_trips_nested_tables_and_arrays(self) -> None:
+        data = {
+            "device": {"folder": "phone", "enabled": True, "port": 445},
+            "sources": {
+                "groups": {
+                    "camera": {"name": "Camera"},
+                    "photos": {"name": "Photos", "parent": "camera"},
+                },
+                "exporters": [
+                    {"kind": "app", "id": "camera.images", "group": "photos", "tags": ["a", "b"]},
+                    {"kind": "folder", "path": "DJI/Media"},
+                ],
+            },
+        }
+        parsed = tomllib.loads(device_configs.dump_toml(data))
+        self.assertEqual(parsed, data)
+
+    def test_build_phone_config_has_telegram_toggle_and_all_exporters(self) -> None:
+        spec = {"folder": "device-a", "telegram": False, "downloads": True}
+        config = device_configs.build_phone_config("phone", spec, {})  # type: ignore[arg-type]
+        self.assertEqual(config["device"]["folder"], "device-a")  # type: ignore[index]
+        self.assertFalse(config["telegram"]["enabled"])  # type: ignore[index]
+        exporters = config["sources"]["exporters"]  # type: ignore[index]
+        groups = config["sources"]["groups"]  # type: ignore[index]
+        kinds = [e["kind"] for e in exporters]
+        self.assertIn("whatsapp", kinds)
+        self.assertNotIn("telegram", kinds)
+        self.assertIn("downloads.media", [e.get("id") for e in exporters])
+        self.assertEqual(groups["camera"]["name"], "Camera")
+        self.assertIn("downloads", groups)
+        for exporter in exporters:
+            group = exporter.get("group", "")
+            if group:
+                self.assertIn(group, groups)
+
+    def test_used_groups_keeps_referenced_groups_and_ancestors(self) -> None:
+        exporters = [{"group": "photos"}, {"group": "camera"}]
+        groups = {
+            "media": {"name": "Media"},
+            "photos": {"name": "Photos", "parent": "media"},
+            "camera": {"name": "Camera", "parent": "photos"},
+            "unused": {"name": "Unused"},
+        }
+        with mock.patch.dict(device_configs.GROUPS, groups, clear=True):
+            used = device_configs._used_groups(exporters)
+        self.assertEqual(set(used), {"media", "photos", "camera"})
+
+    def test_build_phone_config_includes_telegram_when_enabled(self) -> None:
+        config = device_configs.build_phone_config(
+            "phone", {"folder": "device-a", "telegram": True}, {}  # type: ignore[arg-type]
+        )
+        kinds = [e["kind"] for e in config["sources"]["exporters"]]  # type: ignore[index]
+        self.assertIn("telegram", kinds)
+        self.assertTrue(config["telegram"]["enabled"])  # type: ignore[index]
+
+
+class BuildDeviceApksTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_discover_phone_configs_finds_only_phone_profiles(self) -> None:
+        for name in (
+            "config.rodrigo.local.toml",
+            "config.jaqueline.local.toml",
+            "config.toml",
+            "config.example.toml",
+            "config.notes.txt",
+        ):
+            (self.root / name).write_text("")
+        self.assertEqual(
+            sorted(build_device_apks.discover_phone_configs(self.root)),
+            ["jaqueline", "rodrigo"],
+        )
+
+    def test_resolve_whatsapp_key_prefers_explicit_env_then_folder(self) -> None:
+        config = self.root / "config.phone.local.toml"
+        config.write_text('[device]\nfolder = "phone-folder"\n')
+        key_envs = {
+            "WHATSAPP_64DIGI_phone-folder": "from-folder",
+            "WHATSAPP_64DIGI_phone": "from-phone",
+        }
+        self.assertEqual(
+            build_device_apks.resolve_whatsapp_key("phone", config, key_envs),
+            ("from-folder", "WHATSAPP_64DIGI_phone-folder"),
+        )
+
+        config.write_text('[device]\nfolder = "phone-folder"\nwhatsapp_key_env = "WHATSAPP_64DIGI_phone"\n')
+        self.assertEqual(
+            build_device_apks.resolve_whatsapp_key("phone", config, key_envs),
+            ("from-phone", "WHATSAPP_64DIGI_phone"),
+        )
+
+    def test_resolve_whatsapp_key_returns_none_when_no_key_configured(self) -> None:
+        config = self.root / "config.phone.local.toml"
+        config.write_text('[device]\nfolder = "phone-folder"\n')
+        self.assertEqual(build_device_apks.resolve_whatsapp_key("phone", config, {}), (None, ""))
+
+    def test_load_whatsapp_key_envs_reads_credentials_file(self) -> None:
+        creds = self.root / ".credentials"
+        creds.write_text(
+            "# comment\nexport WHATSAPP_64DIGI_phone_a=aaa\n"
+            "WHATSAPP_64DIGI_phone_b = \"bbb\"\nOTHER_SECRET=ccc\n"
+        )
+        with mock.patch.dict(os.environ, {}, clear=True):
+            found = build_device_apks.load_whatsapp_key_envs(creds)
+        self.assertEqual(found, {"WHATSAPP_64DIGI_phone_a": "aaa", "WHATSAPP_64DIGI_phone_b": "bbb"})
+
+
+if __name__ == "__main__":
+    unittest.main()

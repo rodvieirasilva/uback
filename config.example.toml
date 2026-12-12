@@ -1,5 +1,5 @@
-# Copy this file to config.toml and fill in your local backup details.
-# config.toml is gitignored and will NEVER be committed.
+# Copy this file to config.toml (or config.<phone>.local.toml) and fill in your local
+# backup details. These files are gitignored and will NEVER be committed.
 
 [destination]
 # Supported destination types: "smb_nas" (SMB2/SMB3 share) or "s3" (S3 / S3-compatible).
@@ -18,10 +18,18 @@ domain = ""
 # Enable parallel small-file workers (<= 5 MB) for faster SMB transfers of many small photos/docs.
 parallel_enabled = false
 
+[device]
+# Destination folder: {base_path}/{folder}/{source}/{YYYY}/{MM}
+# Empty = auto-detected phone model name.
+folder = ""
+# Optional env var holding this phone's WhatsApp 64-digit key
+# (default: WHATSAPP_64DIGI_<folder>, read from your shell or ~/.credentials).
+# whatsapp_key_env = "WHATSAPP_64DIGI_example"
+
 [whatsapp]
-# Optional 64-digit end-to-end encrypted backup key (from WhatsApp -> Settings -> Chats -> Chat backup)
-# Used locally on-device to export incremental SQLite chat deltas (.db) from msgstore.db.crypt15.
-key_64 = ""
+# Optional 64-digit end-to-end encrypted backup key (WhatsApp -> Settings -> Chats -> Chat backup).
+# Used locally on-device to export incremental SQLite deltas (.db) from msgstore.db.crypt15.
+backup_key_64 = ""
 
 # Telegram incremental chat deltas (enabled by default).
 # Provide your Telegram Client API credentials from https://my.telegram.org.
@@ -32,6 +40,71 @@ api_hash = ""
 phone_number = ""
 password = ""
 
-# Optional per-device profile overrides (used by scripts/build_device_apks.py via UBACK_PROFILE)
+# Defaults for the planned automation features (see docs/SCHEDULING.md).
+[schedule]
+wifi_only = true
+gallery_auto_sync = true
+# SSID of your home Wi-Fi (optional; empty = detect home network by reaching the NAS).
+home_ssid = ""
+
+# Optional declarative media-source tree.
+# When [sources] is omitted, UBack's built-in source tree is used.
+#
+# Groups are declared once under [sources.groups.<id>] and become a real tree
+# through `parent` (any depth). Exporters reference a group by id, so a group's
+# name lives in exactly one entry instead of being repeated on every leaf.
+# Folder/file exporters are matched before the built-in rules, so reusing a
+# built-in id (e.g. "camera.images") overrides its folder mapping.
+# Exporter kinds:
+#   app      - a built-in app-specific source (id = native source id, e.g. "camera.images")
+#   folder   - any device folder (path), optionally filtered by include globs / media kinds
+#   file     - one specific file (path) or a folder filtered to one file name
+#   whatsapp - WhatsApp media/databases/deltas (parts = ["media", "databases", "deltas"])
+#   telegram - Telegram media/deltas (parts = ["media", "deltas"])
+#
+# [sources.groups.camera]
+# name = "Camera"
+#
+# [sources.groups.media]
+# name = "Media"
+#
+# [sources.groups.media_photos]
+# name = "Photos"
+# parent = "media"                 # nests Photos under Media
+#
+# [[sources.exporters]]
+# group = "camera"                 # reference to a declared group id
+# kind = "app"
+# id = "camera.images"
+# name = "Images"
+# subtitle = "Camera photos"
+# folder = "camera"                # remote sub-path (for folder/file kinds)
+# enabled = true
+#
+# [[sources.exporters]]
+# group = "media_photos"
+# kind = "folder"
+# path = "DJI/Media"
+# folder = "custom/dji-drone"
+# include = ["*.mp4", "*.jpg"]      # optional file-name globs
+# media = ["image", "video"]        # optional media kind filter
+# name = "DJI Drone"
+#
+# [[sources.exporters]]
+# kind = "whatsapp"                # no group = top-level leaf
+# name = "WhatsApp"
+# parts = ["media", "databases", "deltas"]
+#
+# [[sources.exporters]]
+# kind = "telegram"
+# name = "Telegram"
+# parts = ["media", "deltas"]
+
+# Optional per-device profile overrides. Profiles are deep-merged over the base
+# config by `scripts/parse_config.py --profile <name>`:
 # [profiles.example_device]
 # enable_telegram = false
+# [profiles.example_device.device]
+# folder = "example-device"
+# [profiles.example_device.smb]
+# parallel_enabled = true

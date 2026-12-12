@@ -201,6 +201,7 @@ object MediaDiscovery {
                 val localPath = if (dataIdx >= 0) cursor.getString(dataIdx) else null
                 val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
                 val classified = MediaSourceClassifier.classify(relPath, localPath, mediaKind, customFolders) ?: continue
+                if (!customFolderAccepts(customFolders, classified.sourceId, localPath?.substringAfterLast('/'), mediaKind)) continue
                 val size = cursor.getLong(sizeIdx)
                 if (size <= 0L) continue
                 if (!localPath.isNullOrBlank()) {
@@ -223,6 +224,7 @@ object MediaDiscovery {
             walkFiles(root) { file ->
                 val kind = MediaSourceClassifier.fileKindFromPath(file.name, null)
                 val classified = MediaSourceClassifier.classify(null, file.absolutePath, kind, customFolders) ?: return@walkFiles
+                if (!customFolderAccepts(customFolders, classified.sourceId, file.name, kind)) return@walkFiles
                 val size = file.length()
                 if (size <= 0L) return@walkFiles
                 val key = canonicalKey(file.absolutePath)
@@ -243,6 +245,7 @@ object MediaDiscovery {
             walkFiles(root) { file ->
                 val kind = MediaSourceClassifier.fileKindFromPath(file.name, null)
                 val classified = MediaSourceClassifier.classify(null, file.absolutePath, kind, customFolders) ?: return@walkFiles
+                if (!customFolderAccepts(customFolders, classified.sourceId, file.name, kind)) return@walkFiles
                 if (!enabledSources.contains(classified.sourceId)) return@walkFiles
                 val size = file.length()
                 if (size <= 0L) return@walkFiles
@@ -266,6 +269,18 @@ object MediaDiscovery {
                 )
             }
         }
+    }
+
+    private fun customFolderAccepts(
+        customFolders: List<CustomFolderSpec>,
+        sourceId: String,
+        fileName: String?,
+        fileKind: String,
+    ): Boolean {
+        val spec = customFolders.firstOrNull { it.id == sourceId } ?: return true
+        if (!spec.acceptsKind(fileKind)) return false
+        if (fileName.isNullOrBlank()) return true
+        return spec.accepts(fileName)
     }
 
     private fun walkFiles(dir: File, onFile: (File) -> Unit) {
@@ -347,6 +362,7 @@ object MediaDiscovery {
                 val relPath = if (relIdx >= 0) cursor.getString(relIdx) else null
 
                 val classified = MediaSourceClassifier.classify(relPath, localPath, mediaKind, customFolders) ?: continue
+                if (!customFolderAccepts(customFolders, classified.sourceId, localPath?.substringAfterLast('/'), mediaKind)) continue
                 if (!enabledSources.contains(classified.sourceId)) continue
                 if (localPath.isNullOrBlank()) continue
 

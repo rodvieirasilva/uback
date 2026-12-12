@@ -9,6 +9,35 @@ import sqlite3
 import sys
 
 
+def _table_sql(conn: sqlite3.Connection, table_name: str) -> str | None:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+        (table_name,),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _columns(conn: sqlite3.Connection, table_name: str) -> list[str]:
+    return [r[1] for r in conn.execute(f'PRAGMA table_info("{table_name}")').fetchall()]
+
+
+def _ensure_table(dst: sqlite3.Connection, src: sqlite3.Connection, table_name: str, create_sql: str) -> None:
+    """Create the table in the archive, or add columns that a newer WhatsApp version introduced."""
+    if _table_sql(dst, table_name) is None:
+        dst.execute(create_sql)
+        return
+    dst_cols = set(_columns(dst, table_name))
+    for col in _columns(src, table_name):
+        if col not in dst_cols:
+            col_type = ""
+            for row in src.execute(f'PRAGMA table_info("{table_name}")').fetchall():
+                if row[1] == col:
+                    col_type = row[2] or ""
+                    break
+            dst.execute(f'ALTER TABLE "{table_name}" ADD COLUMN "{col}" {col_type}'.rstrip())
+            print(f"  + added new column {table_name}.{col} ({col_type}) to archive")
+
+
 def merge_deltas(delta_dir: Path, output_db: Path) -> int:
     delta_files = sorted(delta_dir.rglob("msgstore_delta_*.db"))
     if not delta_files:
@@ -29,15 +58,12 @@ def merge_deltas(delta_dir: Path, output_db: Path) -> int:
                     if row[1]
                 ]
                 for table_name, create_sql in tables:
-                    if table_name == "delta_meta":
+                    if table_name.startswith("delta_"):
                         continue
-                    exists = dst.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                        (table_name,),
-                    ).fetchone()
-                    if not exists:
-                        dst.execute(create_sql)
-                    cols = [r[1] for r in src.execute(f'PRAGMA table_info("{table_name}")').fetchall()]
+                    _ensure_table(dst, src, table_name, create_sql)
+                    src_cols = _columns(src, table_name)
+                    dst_cols = set(_columns(dst, table_name))
+                    cols = [c for c in src_cols if c in dst_cols]
                     if not cols:
                         continue
                     quoted = ", ".join(f'"{c}"' for c in cols)

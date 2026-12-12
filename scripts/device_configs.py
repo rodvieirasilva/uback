@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Generate gitignored per-phone build profiles: `config.<phone>.local.toml` (0600).
+
+Every profile is a standalone config for `scripts/build_device_apks.py`:
+base values are taken from `config.toml` when present (or auto-discovered from
+~/.credentials / ~/NAS), then phone-specific overrides are applied.
+
+NEVER prints secrets. Output files are gitignored (`*.local.toml`).
+
+Usage: python3 scripts/device_configs.py [phone ...]
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
+import parse_config  # noqa: E402
+
+
+def _bare_key(key: str) -> bool:
+    return bool(key) and all(c.isalnum() or c in "-_" for c in key)
+
+
+def _fmt_key(key: str) -> str:
+    return key if _bare_key(key) else json.dumps(key)
+
+
+def _fmt_value(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_fmt_value(v) for v in value) + "]"
+    return json.dumps(str(value))
+
+
+def dump_toml(data: dict[str, object], prefix: list[str] | None = None) -> str:
+    """Minimal TOML writer: scalars, tables and arrays of tables."""
+    prefix = prefix or []
+    lines: list[str] = []
+    scalars = {k: v for k, v in data.items() if not isinstance(v, dict) and not (isinstance(v, list) and v and isinstance(v[0], dict))}
+    tables = {k: v for k, v in data.items() if isinstance(v, dict)}
+    arrays = {
+        k: v
+        for k, v in data.items()
+        if isinstance(v, list) and v and isinstance(v[0], dict)
+    }
+    if prefix and (scalars or tables or arrays):
+        lines.append(f"[{'.'.join(_fmt_key(p) for p in prefix)}]")
+    for key, value in scalars.items():
+        lines.append(f"{_fmt_key(key)} = {_fmt_value(value)}")
+    for key, table in tables.items():
+        block = dump_toml(table, prefix + [key])  # type: ignore[arg-type]
+        if block:
+            lines.append("")
+            lines.append(block)
+    for key, entries in arrays.items():
+        for entry in entries:  # type: ignore[union-attr]
+            lines.append("")
+            lines.append(f"[[{'.'.join(_fmt_key(p) for p in prefix + [key])}]]")
+            lines.append(dump_toml(entry, None).strip())  # type: ignore[arg-type]
+    return "\n".join(line for line in lines if line is not None).strip("\n")
+
+
+def _app(group: str, source_id: str, name: str, subtitle: str, folder: str) -> dict[str, object]:
+    return {
+        "group": group,
+        "kind": "app",
+        "id": source_id,
+        "name": name,
+        "subtitle": subtitle,
+        "folder": folder,
+        "enabled": True,
+    }
+
+
+# Groups are declared once; exporters only reference their id. Add `parent` to
+# nest a group under another one (e.g. "photos": {"name": "Photos", "parent": "media"}).
+GROUPS: dict[str, dict[str, str]] = {
+    "camera": {"name": "Camera"},
+    "screens": {"name": "Screens"},
+    "media": {"name": "Media"},
+    "editors": {"name": "Editors"},
+    "snapshots": {"name": "Snapshots"},
+    "downloads": {"name": "Downloads"},
+}
+
+
+def _used_groups(exporters: list[dict[str, object]]) -> dict[str, dict[str, str]]:
+    """Keeps only groups referenced by an exporter (and their ancestors)."""
+    required: set[str] = set()
+    for exporter in exporters:
+        group = str(exporter.get("group", "")).strip()
+        while group and group in GROUPS and group not in required:
+            required.add(group)
+            group = GROUPS[group].get("parent", "")
+    return {key: dict(spec) for key, spec in GROUPS.items() if key in required}
+
+
+def _common_app_exporters(include_downloads: bool) -> list[dict[str, object]]:
+    items: list[dict[str, object]] = [
+        _app("camera", "camera.images", "Images", "Camera photos", "camera"),
+        _app("camera", "camera.videos", "Videos", "Camera videos", "camera"),
+        _app("camera", "camera.raw", "Expert RAW", "DCIM/Expert RAW (.dng)", "camera/raw"),
+        _app("screens", "screenshots", "Screenshots", "DCIM & Pictures/Screenshots", "screenshots"),
+        _app("screens", "screen_recordings", "Screen Recordings", "Screen recording videos", "screen-recordings"),
+        _app("media", "recordings", "Recorded Audios", "Voice Recorder & Recordings", "recordings"),
+        _app("media", "documents", "Documents", "Internal /Documents folder", "documents"),
+        _app("editors", "editors.lightroom", "Lightroom", "Pictures/Lightroom", "editors/lightroom"),
+        _app("editors", "editors.snapseed", "Snapseed", "Pictures/Snapseed", "editors/snapseed"),
+        _app("editors", "editors.instagram", "Instagram", "Pictures & Movies/Instagram", "editors/instagram"),
+        _app("editors", "editors.other", "Restored & Canva", "DCIM/Restored, Canva, Pinterest", "editors/other"),
+        _app("snapshots", "snapshots.contacts", "Contacts (.vcf)", "Read-only contacts export", "snapshots/contacts"),
+        _app("snapshots", "snapshots.sms", "SMS (.json)", "Read-only SMS export", "snapshots/sms"),
+        _app("snapshots", "snapshots.call_logs", "Call Logs (.json)", "Read-only call history export", "snapshots/call-logs"),
+    ]
+    if include_downloads:
+        items += [
+            _app("downloads", "downloads.media", "Images & Videos", "Downloaded photos & videos", "downloads/media"),
+            _app("downloads", "downloads.documents", "Documents & PDFs", "PDF, Office, CSV, Markdown", "downloads/documents"),
+            _app("downloads", "downloads.other", "Other Files", "Archives, APKs & other downloads", "downloads/other"),
+        ]
+    return items
+
+
+PHONES: dict[str, dict[str, object]] = {
+    "rodrigo": {
+        "folder": "rodrigos23fe",
+        "telegram": True,
+        "whatsapp_app": "whatsapp",
+        "downloads": False,
+        "extra_folders": [],
+    },
+    "jaqueline": {
+        "folder": "s24fedejaqueline",
+        "telegram": False,  # Telegram is not installed on this phone.
+        "whatsapp_app": "whatsapp",
+        "downloads": True,
+        "extra_folders": [],
+    },
+    "motog8power": {
+        "folder": "rodrigomotog8power",
+        "telegram": False,
+        "whatsapp_app": "whatsapp",
+        "downloads": False,
+        "extra_folders": [],
+    },
+}
+
+
+def _discover_smb() -> dict[str, object]:
+    home = Path.home()
+    creds: dict[str, str] = {}
+    if (home / ".credentials").exists():
+        for raw in (home / ".credentials").read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw.strip()
+            if line.startswith("export "):
+                line = line[len("export "):]
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                creds[k.strip()] = v.strip().strip('"').strip("'")
+    return {
+        "host": creds.get("NAS_HOST", ""),
+        "port": 445,
+        "share": creds.get("NAS_SHARE", ""),
+        "base_path": "safe/local/phone",
+        "username": creds.get("NAS_USER", ""),
+        "password": creds.get("NAS_PASSWORD", ""),
+        "domain": "",
+        "parallel_enabled": True,
+    }
+
+
+def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, object]) -> dict[str, object]:
+    folder = str(spec["folder"])
+    telegram_enabled = bool(spec.get("telegram", False))
+    exporters: list[dict[str, object]] = _common_app_exporters(bool(spec.get("downloads", False)))
+    exporters.append(
+        {
+            "kind": "whatsapp",
+            "app": str(spec.get("whatsapp_app", "whatsapp")),
+            "name": "WhatsApp",
+            "subtitle": "Media, Databases & Incremental Deltas",
+            "parts": ["media", "databases", "deltas"],
+            "enabled": True,
+        }
+    )
+    if telegram_enabled:
+        exporters.append(
+            {
+                "kind": "telegram",
+                "name": "Telegram",
+                "subtitle": "Media & Incremental Deltas",
+                "parts": ["media", "deltas"],
+                "enabled": True,
+            }
+        )
+    for extra in spec.get("extra_folders", []):  # type: ignore[union-attr]
+        exporters.append(extra)
+
+    wa = dict(base.get("whatsapp", {})) if isinstance(base.get("whatsapp"), dict) else {}
+    wa["backup_key_64"] = ""  # Injected at build time from WHATSAPP_64DIGI_* (never written here)
+    tg = dict(base.get("telegram", {})) if isinstance(base.get("telegram"), dict) else {}
+    tg["enabled"] = telegram_enabled
+    schedule = dict(base.get("schedule", {})) if isinstance(base.get("schedule"), dict) else {}
+    schedule.setdefault("wifi_only", True)
+    schedule.setdefault("gallery_auto_sync", True)
+    schedule.setdefault("home_ssid", "")
+
+    smb = base.get("smb") if isinstance(base.get("smb"), dict) else _discover_smb()
+    return {
+        "device": {
+            "folder": folder,
+            "whatsapp_key_env": f"WHATSAPP_64DIGI_{folder}",
+        },
+        "destination": {"type": str((base.get("destination") or {}).get("type", "smb_nas"))}  # type: ignore[union-attr]
+        if isinstance(base.get("destination"), dict)
+        else {"type": "smb_nas"},
+        "smb": smb,
+        "whatsapp": wa,
+        "telegram": tg,
+        "schedule": schedule,
+        "sources": {"groups": _used_groups(exporters), "exporters": exporters},
+    }
+
+
+def main(argv: list[str]) -> int:
+    repo_root = SCRIPT_DIR.parent
+    base = parse_config.load_config(repo_root / "config.toml")
+    selected = [p.lower() for p in argv] or list(PHONES)
+    unknown = [p for p in selected if p not in PHONES]
+    if unknown:
+        print(f"Unknown phone(s): {', '.join(unknown)}. Known: {', '.join(PHONES)}", file=sys.stderr)
+        return 1
+
+    for phone in selected:
+        config = build_phone_config(phone, PHONES[phone], base)  # type: ignore[arg-type]
+        header = (
+            f"# UBack build profile: {phone}\n"
+            "# Auto-generated by scripts/device_configs.py (gitignored, 0600).\n"
+            "# NEVER commit this file. WhatsApp key comes from WHATSAPP_64DIGI_* at build time.\n\n"
+        )
+        out_path = repo_root / f"config.{phone}.local.toml"
+        out_path.write_text(header + dump_toml(config) + "\n", encoding="utf-8")
+        os.chmod(out_path, 0o600)
+        device_folder = str(config["device"]["folder"])  # type: ignore[index]
+        print(f"Wrote {out_path.name} (device folder: {device_folder}, telegram: {config['telegram']['enabled']})")  # type: ignore[index]
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

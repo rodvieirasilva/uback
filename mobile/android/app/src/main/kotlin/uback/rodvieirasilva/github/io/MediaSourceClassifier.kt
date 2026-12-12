@@ -12,6 +12,8 @@ data class CustomFolderSpec(
     val id: String,
     val relativePath: String,
     val remoteSubpath: String,
+    val includePatterns: List<String> = emptyList(),
+    val mediaKinds: Set<String> = emptySet(),
 ) {
     val normalizedRelativePath: String = relativePath
         .replace('\\', '/')
@@ -20,17 +22,67 @@ data class CustomFolderSpec(
         .trim('/')
         .lowercase()
 
+    /** Optional media kind filter (`image`, `video`, `audio`, `document`, `other`). */
+    fun acceptsKind(fileKind: String): Boolean = mediaKinds.isEmpty() || mediaKinds.contains(fileKind)
+
+    /** Whether [fileName] passes this folder's optional include filter (globs like `*.mp4`). */
+    fun accepts(fileName: String): Boolean {
+        if (includePatterns.isEmpty()) return true
+        return includePatterns.any { pattern ->
+            val regex = globToRegex(pattern)
+            regex != null && regex.matches(fileName)
+        }
+    }
+
     companion object {
+        private val regexCache = java.util.concurrent.ConcurrentHashMap<String, Regex?>()
+
+        private fun globToRegex(pattern: String): Regex? {
+            val trimmed = pattern.trim()
+            if (trimmed.isEmpty()) return null
+            return regexCache.getOrPut(trimmed) {
+                val sb = StringBuilder("^")
+                for (ch in trimmed) {
+                    when (ch) {
+                        '*' -> sb.append(".*")
+                        '?' -> sb.append('.')
+                        else -> sb.append(Regex.escape(ch.toString()))
+                    }
+                }
+                sb.append('$')
+                runCatching { Regex(sb.toString(), RegexOption.IGNORE_CASE) }.getOrNull()
+            }
+        }
+
         fun fromMap(map: Map<*, *>): CustomFolderSpec? {
             val id = (map["id"] as? String)?.trim().orEmpty()
             val rel = (map["relativePath"] as? String)?.trim().orEmpty()
             if (id.isEmpty() || rel.isEmpty()) return null
             val slug = (map["slug"] as? String)?.trim().takeIf { !it.isNullOrEmpty() }
                 ?: id.removePrefix("custom.").ifBlank { "folder" }
+            val configuredSubpath = (map["remoteSubpath"] as? String)?.trim().orEmpty()
+            val remoteSubpath = if (configuredSubpath.isNotEmpty()) {
+                configuredSubpath
+                    .replace('\\', '/')
+                    .split('/')
+                    .filter { it.isNotEmpty() && it != "." && it != ".." }
+                    .joinToString("/")
+            } else {
+                "custom/$slug"
+            }
+            val patterns = (map["includePatterns"] as? List<*>)
+                ?.mapNotNull { (it as? String)?.trim()?.takeIf { p -> p.isNotEmpty() } }
+                ?: emptyList()
+            val kinds = (map["mediaKinds"] as? List<*>)
+                ?.mapNotNull { (it as? String)?.trim()?.lowercase()?.takeIf { k -> k.isNotEmpty() } }
+                ?.toSet()
+                ?: emptySet()
             return CustomFolderSpec(
                 id = id,
                 relativePath = rel,
-                remoteSubpath = "custom/$slug",
+                remoteSubpath = remoteSubpath.ifEmpty { "custom/$slug" },
+                includePatterns = patterns,
+                mediaKinds = kinds,
             )
         }
     }
@@ -128,6 +180,79 @@ object MediaSourceClassifier {
         }
     }
 
+    /**
+     * Ordered mapping of device folder prefixes to leaf source IDs.
+     * Rules are evaluated top to bottom (most specific first), so adding a source or
+     * changing a folder is a one-line data change instead of a new branch.
+     */
+    private data class SourceRule(
+        val prefixes: List<String>,
+        val kinds: Set<String>,
+        val sourceId: String,
+        val remoteSubpath: String,
+    )
+
+    private val DEFAULT_RULES: List<SourceRule> = listOf(
+        // Camera (Expert RAW is more specific than DCIM/Camera)
+        SourceRule(listOf("dcim/expert raw"), setOf("image"), "camera.raw", "camera/raw"),
+        SourceRule(listOf("dcim/camera"), setOf("image"), "camera.images", "camera"),
+        SourceRule(listOf("dcim/camera"), setOf("video"), "camera.videos", "camera"),
+        // Screenshots & screen recordings
+        SourceRule(
+            listOf("dcim/screenshots", "pictures/screenshots"),
+            setOf("image", "video"),
+            "screenshots",
+            "screenshots",
+        ),
+        SourceRule(
+            listOf("dcim/screen recordings", "movies/screenrecords"),
+            setOf("video", "image"),
+            "screen_recordings",
+            "screen-recordings",
+        ),
+        // Photo editors & social
+        SourceRule(listOf("pictures/lightroom"), emptySet(), "editors.lightroom", "editors/lightroom"),
+        SourceRule(listOf("pictures/snapseed"), emptySet(), "editors.snapseed", "editors/snapseed"),
+        SourceRule(
+            listOf("pictures/instagram", "movies/instagram"),
+            emptySet(),
+            "editors.instagram",
+            "editors/instagram",
+        ),
+        SourceRule(
+            listOf("dcim/restored", "pictures/canva", "dcim/100pint"),
+            emptySet(),
+            "editors.other",
+            "editors/other",
+        ),
+        // Recorded audios (voice recorder apps)
+        SourceRule(
+            listOf(
+                "recordings", "voice recorder", "soundrecorder", "callrecordings",
+                "music/recordings", "miui/sound_recorder", "audiorecorder", "call",
+            ),
+            setOf("audio"),
+            "recordings",
+            "recordings",
+        ),
+        // Documents
+        SourceRule(listOf("documents"), emptySet(), "documents", "documents"),
+        // Downloads (split by media kind; the last rule catches everything else)
+        SourceRule(
+            listOf("download", "downloads"),
+            setOf("image", "video"),
+            "downloads.media",
+            "downloads/media",
+        ),
+        SourceRule(
+            listOf("download", "downloads"),
+            setOf("document"),
+            "downloads.documents",
+            "downloads/documents",
+        ),
+        SourceRule(listOf("download", "downloads"), emptySet(), "downloads.other", "downloads/other"),
+    )
+
     fun classify(
         relativePath: String?,
         absolutePath: String?,
@@ -137,7 +262,7 @@ object MediaSourceClassifier {
         val norm = normalizeDir(relativePath, absolutePath)
         if (norm.isEmpty()) return null
 
-        // 0. Custom folders (matched first so user-defined folders always take precedence)
+        // 0. Custom folders / config rules (matched first so configured paths always win)
         for (custom in customFolders) {
             val prefix = custom.normalizedRelativePath
             if (prefix.isNotEmpty() && matchesPrefix(norm, prefix)) {
@@ -145,81 +270,22 @@ object MediaSourceClassifier {
             }
         }
 
-        // 1. Camera (Images, Videos, Samsung Expert RAW)
-        if (matchesPrefix(norm, "dcim/expert raw")) {
-            return ClassifiedSource("camera.raw", "camera/raw")
-        }
-        if (matchesPrefix(norm, "dcim/camera")) {
-            return when (fileKind) {
-                "image" -> ClassifiedSource("camera.images", "camera")
-                "video" -> ClassifiedSource("camera.videos", "camera")
-                else -> null
-            }
-        }
-
-        // 2. Screenshots & Screen Recordings
-        if (matchesPrefix(norm, "dcim/screenshots") || matchesPrefix(norm, "pictures/screenshots")) {
-            if (fileKind == "image" || fileKind == "video") {
-                return ClassifiedSource("screenshots", "screenshots")
-            }
-            return null
-        }
-        if (matchesPrefix(norm, "dcim/screen recordings") || matchesPrefix(norm, "movies/screenrecords")) {
-            if (fileKind == "video" || fileKind == "image") {
-                return ClassifiedSource("screen_recordings", "screen-recordings")
-            }
-            return null
-        }
-
-        // 3. WhatsApp Business (must be checked BEFORE regular WhatsApp!)
+        // 1. App-specific chat families (WhatsApp / Telegram have their own internal layouts)
         if (norm.contains("whatsapp business") || norm.contains("com.whatsapp.w4b")) {
             return classifyWhatsAppFamily(norm, fileKind, "whatsapp_business", "whatsapp-business")
         }
-
-        // 4. WhatsApp
         if (norm.contains("whatsapp")) {
             return classifyWhatsAppFamily(norm, fileKind, "whatsapp", "whatsapp")
         }
-
-        // 5. Telegram
         if (norm.contains("telegram")) {
             return classifyTelegram(norm, fileKind)
         }
 
-        // 6. Photo Editors & Social
-        if (matchesPrefix(norm, "pictures/lightroom")) {
-            return ClassifiedSource("editors.lightroom", "editors/lightroom")
-        }
-        if (matchesPrefix(norm, "pictures/snapseed")) {
-            return ClassifiedSource("editors.snapseed", "editors/snapseed")
-        }
-        if (matchesPrefix(norm, "pictures/instagram") || matchesPrefix(norm, "movies/instagram")) {
-            return ClassifiedSource("editors.instagram", "editors/instagram")
-        }
-        if (
-            matchesPrefix(norm, "dcim/restored") ||
-            matchesPrefix(norm, "pictures/canva") ||
-            matchesPrefix(norm, "dcim/100pint")
-        ) {
-            return ClassifiedSource("editors.other", "editors/other")
-        }
-
-        // 7. Recorded Audios
-        if (fileKind == "audio" && isRecordingPath(norm)) {
-            return ClassifiedSource("recordings", "recordings")
-        }
-
-        // 8. Documents
-        if (matchesPrefix(norm, "documents")) {
-            return ClassifiedSource("documents", "documents")
-        }
-
-        // 9. Downloads (split into Media / Documents / Other)
-        if (matchesPrefix(norm, "download") || matchesPrefix(norm, "downloads")) {
-            return when (fileKind) {
-                "image", "video" -> ClassifiedSource("downloads.media", "downloads/media")
-                "document" -> ClassifiedSource("downloads.documents", "downloads/documents")
-                else -> ClassifiedSource("downloads.other", "downloads/other")
+        // 2. Generic folder rules
+        for (rule in DEFAULT_RULES) {
+            if (rule.kinds.isNotEmpty() && fileKind !in rule.kinds) continue
+            if (rule.prefixes.any { matchesPrefix(norm, it) }) {
+                return ClassifiedSource(rule.sourceId, rule.remoteSubpath)
             }
         }
 
@@ -276,17 +342,6 @@ object MediaSourceClassifier {
                 ClassifiedSource("telegram.images", "telegram/images")
             else -> ClassifiedSource("telegram.documents", "telegram/documents")
         }
-    }
-
-    private fun isRecordingPath(norm: String): Boolean {
-        return matchesPrefix(norm, "recordings") ||
-            matchesPrefix(norm, "voice recorder") ||
-            matchesPrefix(norm, "soundrecorder") ||
-            matchesPrefix(norm, "callrecordings") ||
-            matchesPrefix(norm, "music/recordings") ||
-            matchesPrefix(norm, "miui/sound_recorder") ||
-            matchesPrefix(norm, "audiorecorder") ||
-            matchesPrefix(norm, "call")
     }
 
     private fun normalizeDir(relativePath: String?, absolutePath: String?): String {

@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
-"""Build per-device local release APKs from WHATSAPP_64DIGI_* env vars (or ~/.credentials) + config.toml.
+"""Build per-phone local release APKs from `config.<phone>.local.toml` files.
 
-Strictly local helper: NEVER prints credentials/keys and writes APKs only to gitignored `dist-local/`.
-Optionally pushes each built APK to `/sdcard/Download/` on a connected ADB device without installing.
+Strictly local helper: NEVER prints credentials/keys and writes APKs only to gitignored
+`dist-local/`. Each phone profile may carry its own destination, device folder, Telegram
+toggle and `[sources]` layout. The WhatsApp 64-digit key is injected from
+`WHATSAPP_64DIGI_*` env vars (or ~/.credentials) and never written to any file.
+
+Usage:
+  python3 scripts/build_device_apks.py                    # build every discovered phone
+  python3 scripts/build_device_apks.py rodrigo jaqueline  # build selected phones
+  python3 scripts/build_device_apks.py --push-downloads   # also push APKs to the phone
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ import parse_config  # noqa: E402
 
 KEY_ENV_PREFIX = "WHATSAPP_64DIGI_"
 ENV_LINE_RE = re.compile(r"^(?:export\s+)?(WHATSAPP_64DIGI_[A-Za-z0-9_]+)\s*=\s*(.+)$")
+PHONE_CONFIG_RE = re.compile(r"^config\.(?P<phone>[A-Za-z0-9_-]+)\.local\.toml$")
 
 
 def load_whatsapp_key_envs(credentials_path: Path | None) -> dict[str, str]:
@@ -39,6 +47,15 @@ def load_whatsapp_key_envs(credentials_path: Path | None) -> dict[str, str]:
         if k.startswith(KEY_ENV_PREFIX) and v.strip():
             found[k] = v.strip()
     return dict(sorted(found.items()))
+
+
+def discover_phone_configs(repo_root: Path) -> dict[str, Path]:
+    found: dict[str, Path] = {}
+    for path in sorted(repo_root.glob("config.*.local.toml")):
+        m = PHONE_CONFIG_RE.match(path.name)
+        if m:
+            found[m.group("phone")] = path
+    return found
 
 
 def detect_adb_device(explicit_serial: str | None) -> str | None:
@@ -68,8 +85,33 @@ def verify_apk(apk_path: Path) -> None:
             subprocess.run([str(apksigner), "verify", str(apk_path)], check=True)
 
 
+def resolve_whatsapp_key(
+    phone: str,
+    config_path: Path,
+    key_envs: dict[str, str],
+) -> tuple[str | None, str]:
+    """Returns (key, env name) or (None, '') when the phone has no configured key."""
+    data = parse_config.load_config(config_path)
+    device = data.get("device", {})
+    device = device if isinstance(device, dict) else {}
+    explicit_env = str(device.get("whatsapp_key_env", "")).strip()
+    folder = str(device.get("folder", "")).strip()
+    candidates = [explicit_env] if explicit_env else []
+    candidates += [
+        f"{KEY_ENV_PREFIX}{folder}" if folder else "",
+        f"{KEY_ENV_PREFIX}{phone}",
+    ]
+    for env_name in candidates:
+        if env_name and env_name in key_envs:
+            return key_envs[env_name], env_name
+    return None, ""
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build per-device credentialed APKs from WHATSAPP_64DIGI_* env vars.")
+    parser = argparse.ArgumentParser(
+        description="Build per-phone release APKs from config.<phone>.local.toml profiles.",
+    )
+    parser.add_argument("phones", nargs="*", help="Phone profile names to build (default: all discovered)")
     parser.add_argument(
         "--credentials-file",
         type=Path,
@@ -82,19 +124,33 @@ def main() -> int:
         help="Push built APKs to /sdcard/Download/ on the connected ADB phone",
     )
     parser.add_argument(
-        "--install-profile",
+        "--install",
         default=None,
-        help="Optional profile tag (e.g. from WHATSAPP_64DIGI_<tag>) to also adb install -r on the connected phone",
+        metavar="PHONE",
+        help="Also adb install -r the APK of this phone profile on the connected device",
     )
     parser.add_argument("--adb-serial", default=None, help="Optional ADB device serial")
     args = parser.parse_args()
 
     repo_root = SCRIPT_DIR.parent
-    key_envs = load_whatsapp_key_envs(args.credentials_file)
-    if not key_envs:
-        print("No WHATSAPP_64DIGI_* environment variables found.", file=sys.stderr)
+    configs = discover_phone_configs(repo_root)
+    if not configs:
+        print(
+            "No config.<phone>.local.toml found. Run `mise run config-phones` first.",
+            file=sys.stderr,
+        )
         return 1
 
+    selected = [p.lower() for p in args.phones] or list(configs)
+    unknown = [p for p in selected if p not in configs]
+    if unknown:
+        print(
+            f"Unknown phone profile(s): {', '.join(unknown)}. Available: {', '.join(configs)}",
+            file=sys.stderr,
+        )
+        return 1
+
+    key_envs = load_whatsapp_key_envs(args.credentials_file)
     version = parse_config.read_pubspec_version(repo_root)
     dist_dir = repo_root / "dist-local"
     dist_dir.mkdir(parents=True, exist_ok=True)
@@ -108,60 +164,76 @@ def main() -> int:
         / "app-arm64-v8a-release.apk"
     )
 
-    need_adb = args.push_downloads or bool(args.install_profile)
-    adb_serial = detect_adb_device(args.adb_serial) if need_adb else None
-    if need_adb and not adb_serial:
+    adb_serial = detect_adb_device(args.adb_serial) if (args.push_downloads or args.install) else None
+    if (args.push_downloads or args.install) and not adb_serial:
         print("WARNING: ADB action requested, but no physical ADB device is connected.", file=sys.stderr)
 
-    install_tag = args.install_profile.strip().lower() if args.install_profile else None
     built_apks: list[Path] = []
-    for env_name, key_value in key_envs.items():
-        device_tag = env_name.removeprefix(KEY_ENV_PREFIX).lower()
-        print(f"==> Building v{version} release APK for profile '{device_tag}' (key from {env_name})...")
+    try:
+        for phone in selected:
+            config_path = configs[phone]
+            wa_key, key_env_name = resolve_whatsapp_key(phone, config_path, key_envs)
+            print(f"==> Building v{version} release APK for '{phone}' from {config_path.name}...")
+            if wa_key:
+                print(f"    WhatsApp delta key: from {key_env_name}")
+            else:
+                print(
+                    "    WARNING: no WHATSAPP_64DIGI_* key for this phone; "
+                    "WhatsApp deltas stay disabled until a key is set.",
+                    file=sys.stderr,
+                )
 
-        env = os.environ.copy()
-        env["UBACK_WHATSAPP_KEY_OVERRIDE"] = key_value
-        env["UBACK_PROFILE"] = device_tag
-        subprocess.run(
-            [sys.executable, str(SCRIPT_DIR / "parse_config.py")],
-            cwd=repo_root,
-            env=env,
-            check=True,
-        )
-        subprocess.run(
-            [
-                "flutter",
-                "build",
-                "apk",
-                "--release",
-                "--split-per-abi",
-                "--target-platform=android-arm64",
-                "--dart-define-from-file=dart_defines.json",
-            ],
-            cwd=repo_root / "mobile",
-            env=env,
-            check=True,
-        )
+            env = os.environ.copy()
+            if wa_key:
+                env["UBACK_WHATSAPP_KEY_OVERRIDE"] = wa_key
+            else:
+                env.pop("UBACK_WHATSAPP_KEY_OVERRIDE", None)
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "parse_config.py"),
+                    "--config",
+                    str(config_path),
+                ],
+                cwd=repo_root,
+                env=env,
+                check=True,
+            )
+            subprocess.run(
+                [
+                    "flutter",
+                    "build",
+                    "apk",
+                    "--release",
+                    "--split-per-abi",
+                    "--target-platform=android-arm64",
+                    "--dart-define-from-file=dart_defines.json",
+                ],
+                cwd=repo_root / "mobile",
+                env=env,
+                check=True,
+            )
 
-        out_apk = dist_dir / f"uback-v{version}-{device_tag}.apk"
-        shutil.copy2(apk_src, out_apk)
-        verify_apk(out_apk)
-        built_apks.append(out_apk)
-        print(f"Saved & verified {out_apk} ({out_apk.stat().st_size / (1024 * 1024):.1f} MB)")
+            out_apk = dist_dir / f"uback-v{version}-{phone}.apk"
+            shutil.copy2(apk_src, out_apk)
+            verify_apk(out_apk)
+            built_apks.append(out_apk)
+            print(f"Saved & verified {out_apk} ({out_apk.stat().st_size / (1024 * 1024):.1f} MB)")
 
-        if adb_serial and args.push_downloads:
-            remote = f"/sdcard/Download/{out_apk.name}"
-            subprocess.run(["adb", "-s", adb_serial, "push", str(out_apk), remote], check=True)
-            print(f"Pushed to phone: {remote}")
+            if adb_serial and args.push_downloads:
+                remote = f"/sdcard/Download/{out_apk.name}"
+                subprocess.run(["adb", "-s", adb_serial, "push", str(out_apk), remote], check=True)
+                print(f"Pushed to phone: {remote}")
 
-        if adb_serial and install_tag and device_tag == install_tag:
-            print(f"==> Installing {out_apk.name} onto {adb_serial}...")
-            subprocess.run(["adb", "-s", adb_serial, "install", "-r", str(out_apk)], check=True)
-            print(f"Installed {out_apk.name} on {adb_serial}")
+            if adb_serial and args.install and args.install.strip().lower() == phone:
+                print(f"==> Installing {out_apk.name} onto {adb_serial}...")
+                subprocess.run(["adb", "-s", adb_serial, "install", "-r", str(out_apk)], check=True)
+                print(f"Installed {out_apk.name} on {adb_serial}")
+    finally:
+        # Restore clean default dart_defines.json without any device-specific WhatsApp key override
+        subprocess.run([sys.executable, str(SCRIPT_DIR / "parse_config.py")], cwd=repo_root, check=False)
 
-    # Restore clean default dart_defines.json without any device-specific WhatsApp key override
-    subprocess.run([sys.executable, str(SCRIPT_DIR / "parse_config.py")], cwd=repo_root, check=True)
-    print(f"==> Built {len(built_apks)} per-device APK(s) in {dist_dir}")
+    print(f"==> Built {len(built_apks)} per-phone APK(s) in {dist_dir}")
     return 0
 
 

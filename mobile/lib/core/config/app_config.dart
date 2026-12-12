@@ -7,6 +7,7 @@ import '../utils/path_sanitizer.dart';
 import 'custom_folder_config.dart';
 import 'key_value_store.dart';
 import 'smb_destination_config.dart';
+import 'source_tree_config.dart';
 
 export 'key_value_store.dart';
 
@@ -38,6 +39,12 @@ class CompileTimeDefaults {
       String.fromEnvironment('UBACK_TELEGRAM_PASSWORD', defaultValue: '');
   static const String e2eDeviceOverride =
       String.fromEnvironment('UBACK_E2E_DEVICE_OVERRIDE', defaultValue: '');
+  static const String deviceFolder =
+      String.fromEnvironment('UBACK_DEVICE_FOLDER', defaultValue: '');
+  static const String sourceTreeJson =
+      String.fromEnvironment('UBACK_SOURCE_TREE', defaultValue: '');
+  static const String homeSsid =
+      String.fromEnvironment('UBACK_HOME_SSID', defaultValue: '');
   static const String appVersion =
       String.fromEnvironment('UBACK_APP_VERSION', defaultValue: '1.3.0');
   static const String buildDate =
@@ -62,6 +69,24 @@ class CompileTimeDefaults {
     return parts.join(' • ');
   }
 
+  /// Declarative `[sources]` layout from the build config (empty = built-in tree).
+  static final ConfiguredSources configuredSources = ConfiguredSources.decode(sourceTreeJson);
+
+  /// Folder-backed exporters from `[sources]` (always present, not user-removable).
+  static List<CustomFolderConfig> get configuredFolders => configuredSources.folders;
+
+  /// Build exporters plus user-added folders, most specific path first so nested
+  /// folders classify to the deepest matching exporter.
+  static List<CustomFolderConfig> mergeFolders(List<CustomFolderConfig> userFolders) {
+    final byId = <String, CustomFolderConfig>{};
+    for (final f in [...configuredFolders, ...userFolders]) {
+      byId.putIfAbsent(f.id, () => f);
+    }
+    final merged = byId.values.toList()
+      ..sort((a, b) => b.relativePath.length.compareTo(a.relativePath.length));
+    return merged;
+  }
+
   static AppSettings toSettings() {
     return AppSettings(
       destinationType: destinationType.isEmpty ? SmbNasDestination.typeId : destinationType,
@@ -78,8 +103,11 @@ class CompileTimeDefaults {
       telegramApiHash: telegramApiHash,
       telegramPhone: telegramPhone,
       telegramPassword: telegramPassword,
-      deviceFolderOverride: e2eDeviceOverride,
-      enabledSourceIds: defaultEnabledMediaSourceIds,
+      deviceFolderOverride:
+          e2eDeviceOverride.trim().isNotEmpty ? e2eDeviceOverride : deviceFolder,
+      enabledSourceIds: configuredSources.isConfigured
+          ? configuredSources.defaultEnabledIds
+          : defaultEnabledMediaSourceIds,
     );
   }
 }

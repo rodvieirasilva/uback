@@ -86,7 +86,7 @@ Under **Media Sources → WhatsApp** (and **WhatsApp Business**), UBack supports
 - **How it works (no root required)**:
   1. In WhatsApp, enable **Settings → Chats → Chat backup → End-to-end encrypted backup → Use 64-digit encryption key** and save your 64-character hex key.
   2. Enter that 64-digit key in UBack **Settings → WhatsApp 64-Digit Backup Key** (stored in Android secure storage) or inject it at build time via `config.toml` (`[whatsapp].backup_key_64`) or `WHATSAPP_64DIGI_<device>` env vars.
-  3. On each backup run, UBack decrypts `msgstore.db.crypt15` locally in app cache (AES-256-GCM + zlib), queries **only** rows with `_id > lastExportedRowId`, and writes a self-contained **SQLite delta file** (`msgstore_delta_<YYYYMMDD>_<fromId>_<toId>.db`) containing `delta_meta`, the new `message` rows, and referenced `chat`, `jid`, and `message_media` rows.
+  3. On each backup run, UBack decrypts `msgstore.db.crypt15` locally in app cache (AES-256-GCM + zlib) and writes a self-contained **SQLite delta file** (`msgstore_delta_<YYYYMMDD>_<HHMMSS>_<fromId>_<toId>.db`) covering **every table** in the msgstore database. Each table is tracked with its own cursor (`_id`, integer primary key, or `rowid`): only new rows are exported, and a table that never existed before (for example after a WhatsApp update adds one) is imported **in full** on its first run. The file also contains `delta_meta` and `delta_table_meta` (per-table cursor ranges).
   4. The full decrypted DB is wiped from app cache immediately after extraction; the small delta `.db` is uploaded to `{device}/whatsapp/deltas/{YYYY}/{MM}/` (or `whatsapp-business/deltas/`) with full **SHA-256 read-back verification**.
   5. The persistent watermark (`lastExportedRowId`) is committed **strictly after** SMB SHA-256 verification succeeds — if a backup is interrupted, the next run cleanly retries; if 0 new messages arrived, 0 files are created. Messages deleted from your phone later remain permanently preserved in earlier delta `.db` files on your NAS.
 - **Merging delta files on PC / NAS**:
@@ -140,10 +140,30 @@ cp config.example.toml config.toml
 # Edit config.toml with your NAS host, share, base_path, username, and password
 ```
 
+### 2b. Per-Phone Build Profiles (Never Committed)
+Each phone can have its own profile, `config.<phone>.local.toml` (gitignored, `0600`):
+```bash
+mise run config-phones            # generates config.<phone>.local.toml from config.toml + ~/.credentials
+mise run build-phone rodrigo      # builds dist-local/uback-v<version>-rodrigo.apk
+mise run build-phone             # builds every discovered phone profile
+```
+A profile is a full config: destination, `[device].folder` (destination folder name),
+`[whatsapp]`, `[telegram]`, `[schedule]` defaults and an optional declarative `[sources]` layout.
+The WhatsApp 64-digit key is **never** written into these files: it is injected at build time from
+`WHATSAPP_64DIGI_<device>` env vars (or `~/.credentials`).
+
+### 2c. Configurable Media Sources (`[sources]`)
+Almost every backup option is a folder with a path, so `[sources]` can describe the whole tree.
+Exporter kinds: `folder`, `file`, `whatsapp`, `telegram`, and `app` (any app-specific native source).
+Groups are declared once under `[sources.groups.<id>]` (nested through `parent`) and exporters
+reference them by id, so the config is a real tree instead of repeating group names on every leaf.
+Omit `[sources]` to keep the built-in tree. See `config.example.toml` for the full schema.
+
 ### 3. Common Tasks
 ```bash
 mise run analyze         # Flutter static analysis
 mise run test            # Dart unit & widget tests
+mise run test-scripts    # Python unit tests for config/build scripts
 mise run coverage        # Run unit/widget tests and enforce >= 80% Dart line coverage
 mise run test-e2e        # Full Android Emulator E2E tests against a real local SMB2 server
 mise run screenshots     # Refresh Dark & Light screenshots in docs/screenshots/
@@ -154,10 +174,17 @@ mise run deploy-device   # Build & install debug APK onto connected wireless ADB
 mise run deploy-release  # Build & install release APK onto connected wireless ADB phone
 ```
 
+## Automation (Planned)
+
+Recurrent scheduled backups and Wi-Fi/home-network-gated gallery auto-sync are designed in
+[docs/SCHEDULING.md](docs/SCHEDULING.md) (WorkManager, Keystore-sealed config, battery-aware constraints).
+`[schedule]` defaults (`wifi_only`, `gallery_auto_sync`, `home_ssid`) can already be set per phone profile.
+
 ## Project Layout
 - `docs/RELEASE.md` — Version bump, screenshot refresh, and release checklist
+- `docs/SCHEDULING.md` — Scheduled backups & gallery auto-sync design plan
 - `docs/logo.png` & `docs/screenshots/` — App icon and Dark/Light UI screenshots
 - `mise.toml` — Tooling versions (`java`, `flutter`, Android SDK env) and automation tasks
-- `config.example.toml` — Template for gitignored `config.toml`
+- `config.example.toml` — Template for gitignored `config.toml` / `config.<phone>.local.toml`
 - `scripts/` — Build, config-injection, icon generation, screenshot capture, ADB deployment, and Emulator E2E scripts
 - `mobile/` — Flutter Android application + native Kotlin `smbj` engine & Foreground Service

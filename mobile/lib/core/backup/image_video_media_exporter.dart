@@ -27,7 +27,7 @@ class ImageVideoMediaExporter implements MediaExporter {
     final settings = _settingsProvider();
     final discovered = await _bridge.discoverMedia(
       enabledSourceIds: settings.enabledSourceIds,
-      customFolders: settings.customFolders,
+      customFolders: CompileTimeDefaults.mergeFolders(settings.customFolders),
       perSourceLimit: limit?.maxFiles,
       whatsappKey: settings.whatsappKey,
     );

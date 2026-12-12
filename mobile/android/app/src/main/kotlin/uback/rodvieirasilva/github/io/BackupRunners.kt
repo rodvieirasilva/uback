@@ -29,7 +29,12 @@ object BackupRunners {
 
     fun finalizeVerifiedItem(context: Context, mode: String, item: BackupItemPayload) {
         if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
-            WhatsAppDeltaState.commitWatermark(context, item.deltaScope, item.deltaMaxRowId)
+            WhatsAppDeltaState.commitFromDeltaFile(
+                context = context,
+                scope = item.deltaScope,
+                deltaFile = File(item.localPath),
+                fallbackMaxRowId = item.deltaMaxRowId,
+            )
         }
         if (item.id.startsWith("telegram_delta_")) {
             TelegramDeltaExporter.commitWatermark(context, item.id)

@@ -1,8 +1,22 @@
 #!/usr/bin/env python3
-"""Parse local config.toml (if present) and build metadata into mobile/dart_defines.json."""
+"""Parse local config TOML (base + optional device profile) into mobile/dart_defines.json.
+
+The config file is gitignored and may contain secrets. This script NEVER prints secret
+values: it only reports which sections/profile were loaded.
+
+Usage:
+  python3 scripts/parse_config.py                       # config.toml, no profile
+  python3 scripts/parse_config.py --profile rodrigo     # config.toml + [profiles.rodrigo]
+  python3 scripts/parse_config.py --config config.rodrigo.local.toml
+  UBACK_CONFIG_FILE=... UBACK_PROFILE=... python3 scripts/parse_config.py
+
+A profile is deep-merged over the base config, so a per-phone file only needs to list
+what differs (destination, device folder, telegram, sources, ...).
+"""
 
 from __future__ import annotations
 
+import argparse
 from datetime import datetime, timezone
 import json
 import os
@@ -51,43 +65,70 @@ def read_build_date(repo_root: Path) -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def main() -> int:
-    repo_root = Path(__file__).resolve().parent.parent
-    config_path = repo_root / "config.toml"
-    out_path = repo_root / "mobile" / "dart_defines.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+def deep_merge(base: object, override: object) -> object:
+    """Recursively merge dicts; any other value (lists included) is replaced."""
+    if not isinstance(base, dict) or not isinstance(override, dict):
+        return override
+    merged: dict[str, object] = dict(base)
+    for key, value in override.items():
+        merged[key] = deep_merge(merged.get(key), value)
+    return merged
 
-    smb: dict[str, object] = {}
-    whatsapp: dict[str, object] = {}
-    telegram: dict[str, object] = {}
-    destination_type = "smb_nas"
-    if config_path.exists():
-        with config_path.open("rb") as f:
-            data = tomllib.load(f)
-        dest_section = data.get("destination", {})
-        if isinstance(dest_section, dict) and dest_section.get("type"):
-            destination_type = str(dest_section["type"])
-        smb_section = data.get("smb", {})
-        if isinstance(smb_section, dict):
-            smb = smb_section
-        wa_section = data.get("whatsapp", {})
-        if isinstance(wa_section, dict):
-            whatsapp = wa_section
-        tg_section = data.get("telegram", {})
-        if isinstance(tg_section, dict):
-            telegram = dict(tg_section)
-        profile_name = os.environ.get("UBACK_PROFILE", "").strip().lower()
+
+def load_config(config_path: Path, profile: str = "") -> dict[str, object]:
+    """Loads a TOML config and deep-merges `[profiles.<profile>]` over the base."""
+    if not config_path.exists():
+        return {}
+    with config_path.open("rb") as f:
+        data = tomllib.load(f)
+    profile_name = profile.strip().lower()
+    if profile_name:
         profiles = data.get("profiles", {})
-        if profile_name and isinstance(profiles, dict):
-            prof_cfg = profiles.get(profile_name, {})
-            if isinstance(prof_cfg, dict) and prof_cfg.get("enable_telegram") is False:
-                telegram = {"enabled": False}
-        print(f"Loaded compile-time defaults from {config_path}")
-    else:
-        print(
-            f"Note: {config_path} not found; writing empty compile-time defaults "
-            f"(copy config.example.toml -> config.toml to inject NAS defaults)."
-        )
+        if isinstance(profiles, dict) and isinstance(profiles.get(profile_name), dict):
+            data = deep_merge(data, profiles[profile_name])  # type: ignore[arg-type]
+    # Legacy per-profile flag: `enable_telegram = false` -> `[telegram].enabled = false`
+    if "enable_telegram" in data:
+        telegram = data.setdefault("telegram", {})
+        if isinstance(telegram, dict):
+            telegram["enabled"] = bool(data["enable_telegram"])
+    return data
+
+
+def resolve_config_path(repo_root: Path, explicit: str | None) -> Path:
+    raw = (explicit or os.environ.get("UBACK_CONFIG_FILE") or "config.toml").strip()
+    path = Path(raw)
+    return path if path.is_absolute() else repo_root / path
+
+
+def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -> dict[str, str]:
+    destination = data.get("destination", {})
+    destination_type = "smb_nas"
+    if isinstance(destination, dict) and destination.get("type"):
+        destination_type = str(destination["type"])
+
+    smb = data.get("smb", {})
+    smb = smb if isinstance(smb, dict) else {}
+    whatsapp = data.get("whatsapp", {})
+    whatsapp = whatsapp if isinstance(whatsapp, dict) else {}
+    telegram = dict(data.get("telegram", {})) if isinstance(data.get("telegram"), dict) else {}
+    device = data.get("device", {})
+    device = device if isinstance(device, dict) else {}
+    schedule = data.get("schedule", {})
+    schedule = schedule if isinstance(schedule, dict) else {}
+    sources = data.get("sources", {})
+    sources = sources if isinstance(sources, dict) else {}
+    groups = []
+    raw_groups = sources.get("groups", {})
+    if isinstance(raw_groups, dict):
+        for group_id, spec in raw_groups.items():
+            spec = spec if isinstance(spec, dict) else {}
+            name = str(spec.get("name", "")).strip() or str(group_id)
+            parent = str(spec.get("parent", "")).strip()
+            groups.append({"id": str(group_id), "name": name, "parent": parent})
+    exporters = []
+    if isinstance(sources.get("exporters"), list):
+        exporters = [e for e in sources["exporters"] if isinstance(e, dict)]
+    source_tree = {"groups": groups, "exporters": exporters} if (groups or exporters) else {}
 
     whatsapp_key = os.environ.get("UBACK_WHATSAPP_KEY_OVERRIDE")
     if whatsapp_key is None:
@@ -95,7 +136,8 @@ def main() -> int:
     else:
         whatsapp_key = whatsapp_key.strip()
 
-    defines = {
+    return {
+        "UBACK_PROFILE_NAME": profile.strip().lower(),
         "UBACK_DESTINATION_TYPE": destination_type,
         "UBACK_SMB_HOST": str(smb.get("host", "")),
         "UBACK_SMB_PORT": str(smb.get("port", 445)),
@@ -111,16 +153,49 @@ def main() -> int:
         "UBACK_TELEGRAM_API_HASH": str(telegram.get("api_hash", "")),
         "UBACK_TELEGRAM_PHONE": str(telegram.get("phone_number", "")),
         "UBACK_TELEGRAM_PASSWORD": str(telegram.get("password", "")),
+        "UBACK_DEVICE_FOLDER": str(device.get("folder", "")),
+        "UBACK_HOME_SSID": str(schedule.get("home_ssid", "")),
+        "UBACK_SOURCE_TREE": json.dumps(source_tree, separators=(",", ":")) if source_tree else "",
         "UBACK_APP_VERSION": read_pubspec_version(repo_root),
         "UBACK_BUILD_DATE": read_build_date(repo_root),
         "UBACK_GIT_SHA": read_git_sha(repo_root),
     }
 
-    with out_path.open("w", encoding="utf-8") as f:
+
+def write_defines(repo_root: Path, defines: dict[str, str], out_path: Path | None = None) -> Path:
+    target = out_path or repo_root / "mobile" / "dart_defines.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", encoding="utf-8") as f:
         json.dump(defines, f, indent=2)
         f.write("\n")
+    return target
 
-    print(f"Wrote {out_path}")
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", default=None, help="Config TOML (default: $UBACK_CONFIG_FILE or config.toml)")
+    parser.add_argument("--profile", default=None, help="Profile name under [profiles.<name>] (default: $UBACK_PROFILE)")
+    parser.add_argument("--out", default=None, help="Output JSON (default: mobile/dart_defines.json)")
+    args = parser.parse_args(argv)
+
+    repo_root = Path(__file__).resolve().parent.parent
+    profile = args.profile if args.profile is not None else os.environ.get("UBACK_PROFILE", "")
+    config_path = resolve_config_path(repo_root, args.config)
+    out_path = Path(args.out) if args.out else None
+
+    data = load_config(config_path, profile)
+    if config_path.exists():
+        suffix = f" (profile: {profile})" if profile.strip() else ""
+        print(f"Loaded compile-time defaults from {config_path}{suffix}")
+    else:
+        print(
+            f"Note: {config_path} not found; writing empty compile-time defaults "
+            f"(copy config.example.toml -> config.toml to inject NAS defaults)."
+        )
+
+    defines = build_defines(repo_root, data, profile)
+    target = write_defines(repo_root, defines, out_path)
+    print(f"Wrote {target}")
     return 0
 
 

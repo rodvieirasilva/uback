@@ -90,6 +90,17 @@ def verify_whatsapp_sqlite_delta(dest_root: Path) -> None:
             raise SystemExit(f"FAIL: Delta missing referenced jid rows: {jids}")
         if not media or media[0][0] != "Media/WhatsApp Images/IMG-E2E.jpg":
             raise SystemExit(f"FAIL: Delta missing referenced message_media row: {media}")
+
+        # All tables must be exported, even ones unrelated to any message (e.g. message_add_on).
+        add_on = conn.execute("SELECT caption FROM message_add_on").fetchall()
+        if add_on != [("UBack E2E Add-On",)]:
+            raise SystemExit(f"FAIL: Delta missing unreferenced table rows (message_add_on): {add_on}")
+        table_meta = dict(conn.execute("SELECT table_name, row_count FROM delta_table_meta").fetchall())
+        expected_tables = {"chat", "jid", "message", "message_add_on", "message_media"}
+        if set(table_meta) != expected_tables:
+            raise SystemExit(
+                f"FAIL: Delta table coverage mismatch: {sorted(table_meta)} != {sorted(expected_tables)}"
+            )
     finally:
         conn.close()
 
@@ -103,12 +114,15 @@ def verify_whatsapp_sqlite_delta(dest_root: Path) -> None:
             merged_count = mconn.execute("SELECT COUNT(*) FROM message").fetchone()[0]
             if merged_count != 3:
                 raise SystemExit(f"FAIL: Merged WhatsApp archive expected 3 messages, got {merged_count}")
+            merged_add_on = mconn.execute("SELECT COUNT(*) FROM message_add_on").fetchone()[0]
+            if merged_add_on != 1:
+                raise SystemExit(f"FAIL: Merged WhatsApp archive expected 1 message_add_on row, got {merged_add_on}")
         finally:
             mconn.close()
 
     print(
         f"OK SMB WhatsApp SQLite delta verified & merged: {delta_db.relative_to(dest_root)} "
-        "(3 messages, chat/jid/media intact, 0 duplicate deltas)"
+        "(3 messages, all tables intact, 0 duplicate deltas)"
     )
 
 
@@ -131,10 +145,15 @@ def verify_remote_state(dest_root: Path) -> None:
     wa = state.get("whatsapp") or {}
     if wa.get("last_row_id_whatsapp") != 3:
         raise SystemExit(f"FAIL: state.json whatsapp watermark expected 3, got {wa}")
+    if wa.get("table_row_id_whatsapp__message") != 3:
+        raise SystemExit(f"FAIL: state.json per-table message cursor expected 3, got {wa}")
+    if wa.get("table_row_id_whatsapp__message_add_on") != 1:
+        raise SystemExit(f"FAIL: state.json per-table message_add_on cursor expected 1, got {wa}")
     print(
         f"OK SMB remote state verified: .uback/state.json "
         f"(runs={totals['totalRuns']}, transferred={totals['totalFilesTransferred']}, "
-        f"wa_wm={wa['last_row_id_whatsapp']}, history={len(recent)})"
+        f"wa_wm={wa['last_row_id_whatsapp']}, wa_tables={sum(1 for k in wa if k.startswith('table_row_id_'))}"
+        f", history={len(recent)})"
     )
 
 

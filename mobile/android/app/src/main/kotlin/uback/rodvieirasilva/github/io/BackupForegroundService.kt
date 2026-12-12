@@ -651,10 +651,11 @@ class BackupForegroundService : Service() {
                     // Commit incremental WhatsApp/Telegram delta watermark STRICTLY AFTER verified upload.
                     var deltaCommitted = false
                     if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
-                        WhatsAppDeltaState.commitWatermark(
-                            applicationContext,
-                            item.deltaScope,
-                            item.deltaMaxRowId,
+                        WhatsAppDeltaState.commitFromDeltaFile(
+                            context = applicationContext,
+                            scope = item.deltaScope,
+                            deltaFile = File(item.localPath),
+                            fallbackMaxRowId = item.deltaMaxRowId,
                         )
                         deltaCommitted = true
                     }

@@ -101,6 +101,12 @@ def make_real_whatsapp_crypt15(key_hex64: str) -> bytes:
                     file_path TEXT,
                     mime_type TEXT
                 );
+                CREATE TABLE message_add_on (
+                    _id INTEGER PRIMARY KEY,
+                    message_row_id INTEGER NOT NULL,
+                    add_on_type INTEGER,
+                    caption TEXT
+                );
                 INSERT INTO jid VALUES (1, '5511999990001@s.whatsapp.net');
                 INSERT INTO jid VALUES (2, '5511999990002@s.whatsapp.net');
                 INSERT INTO chat VALUES (10, 1, 'UBack E2E Chat');
@@ -108,6 +114,7 @@ def make_real_whatsapp_crypt15(key_hex64: str) -> bytes:
                 INSERT INTO message VALUES (2, 10, 2, 1717203600000, 'UBack E2E Message 2');
                 INSERT INTO message VALUES (3, 10, 1, 1717207200000, 'UBack E2E Message 3');
                 INSERT INTO message_media VALUES (2, 'Media/WhatsApp Images/IMG-E2E.jpg', 'image/jpeg');
+                INSERT INTO message_add_on VALUES (1, 2, 7, 'UBack E2E Add-On');
                 """
             )
             conn.commit()

@@ -15,6 +15,18 @@ _.path = [
 description = "Generate mobile/dart_defines.json from local config.toml"
 run = "python3 scripts/parse_config.py"
 
+[tasks.config-phones]
+description = "Generate gitignored per-phone profiles (config.<phone>.local.toml, 0600)"
+run = "python3 scripts/device_configs.py"
+
+[tasks.build-phone]
+description = "Build per-phone release APK(s); pass phone names, e.g. `mise run build-phone rodrigo`"
+run = "python3 scripts/build_device_apks.py"
+
+[tasks.test-scripts]
+description = "Run Python unit tests for config/build scripts"
+run = "python3 -m unittest discover -s scripts/tests -t scripts -v"
+
 [tasks.analyze]
 description = "Run Flutter static analysis"
 dir = "mobile"

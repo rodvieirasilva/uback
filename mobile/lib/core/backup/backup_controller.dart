@@ -49,7 +49,11 @@ class BackupController extends ChangeNotifier {
   }) : _customInjectedSources = mediaSources {
     _destinations = destinations ?? DestinationRegistry.defaults(_bridge);
     _mediaSources = List.unmodifiable(
-      mediaSources ?? buildMediaSources(_bridge, customFolders: _settings.customFolders),
+      mediaSources ??
+          buildMediaSources(
+            _bridge,
+            customFolders: CompileTimeDefaults.mergeFolders(_settings.customFolders),
+          ),
     );
     _exporter = ImageVideoMediaExporter(
       bridge: _bridge,
@@ -100,7 +104,10 @@ class BackupController extends ChangeNotifier {
   void _rebuildMediaSources() {
     if (_customInjectedSources != null) return;
     _mediaSources = List.unmodifiable(
-      buildMediaSources(_bridge, customFolders: _settings.customFolders),
+      buildMediaSources(
+        _bridge,
+        customFolders: CompileTimeDefaults.mergeFolders(_settings.customFolders),
+      ),
     );
   }
 
@@ -432,7 +439,7 @@ class BackupController extends ChangeNotifier {
     notifyListeners();
     try {
       _sourceStats = await _bridge.getSourceStats(
-        customFolders: _settings.customFolders,
+        customFolders: CompileTimeDefaults.mergeFolders(_settings.customFolders),
         whatsappKey: _settings.whatsappKey,
       );
       _hasEstimatedStats = true;
