@@ -132,7 +132,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   enabled: !isRunning,
                   onSelect: ctrl.setMode,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                _buildSelectionBar(ctrl, isRunning),
+                const SizedBox(height: 12),
                 _buildSourcesCard(ctrl, isRunning),
                 const SizedBox(height: 16),
                 ..._buildControlsAndProgress(context, ctrl, isRunning, cs),
@@ -147,7 +149,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   enabled: !isRunning,
                   onSelect: ctrl.setMode,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                _buildSelectionBar(ctrl, isRunning),
+                const SizedBox(height: 12),
                 ..._buildControlsAndProgress(context, ctrl, isRunning, cs),
               ],
             ),
@@ -182,12 +186,137 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         hasEstimated: ctrl.hasEstimatedStats,
         selectedFiles: ctrl.selectedFileCount,
         selectedBytes: ctrl.selectedTotalBytes,
-        enabled: !isRunning,
+        enabled: !isRunning && !ctrl.isSelectionLocked,
+        selectionLocked: ctrl.isSelectionLocked,
         onSectionExpandedChanged: ctrl.setMediaSourcesExpanded,
         onToggleNodeExpanded: ctrl.toggleSourceGroupExpanded,
         onToggle: ctrl.toggleSourceNode,
         onRefreshEstimate: ctrl.refreshSourceStats,
       );
+
+  Widget _buildSelectionBar(BackupController ctrl, bool isRunning) {
+    final active = ctrl.activeSelection;
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            key: AppTestKeys.savedSelectionButton,
+            onPressed: isRunning ? null : () => _showSelectionsSheet(ctrl),
+            icon: Icon(
+              active != null ? Icons.lock_outline : Icons.bookmark_border,
+              size: 18,
+            ),
+            label: Text(
+              active?.name ?? 'Selections',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        if (active != null) ...[
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Unlock media sources',
+            onPressed: isRunning ? null : ctrl.clearActiveSelection,
+            icon: const Icon(Icons.lock_open),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _showSelectionsSheet(BackupController ctrl) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => AnimatedBuilder(
+        animation: ctrl,
+        builder: (context, _) => ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('Manual selection'),
+              subtitle: const Text('Edit media sources freely'),
+              trailing: ctrl.activeSelection == null ? const Icon(Icons.check) : null,
+              onTap: () {
+                ctrl.clearActiveSelection();
+                Navigator.pop(sheetCtx);
+              },
+            ),
+            for (final selection in ctrl.savedSelections)
+              ListTile(
+                key: AppTestKeys.savedSelectionEntry(selection.id),
+                leading: const Icon(Icons.bookmark_outline),
+                title: Text(
+                  selection.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text('${selection.sourceIds.length} sources'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (ctrl.activeSelection?.id == selection.id) const Icon(Icons.check),
+                    IconButton(
+                      key: AppTestKeys.savedSelectionDelete(selection.id),
+                      tooltip: 'Delete selection',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => ctrl.removeSavedSelection(selection.id),
+                    ),
+                  ],
+                ),
+                onTap: () {
+                  ctrl.applySavedSelection(selection.id);
+                  Navigator.pop(sheetCtx);
+                },
+              ),
+            if (ctrl.savedSelections.isEmpty)
+              const ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('No saved selections yet'),
+                subtitle: Text('Use "Save selection" below the Start button.'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _promptSaveSelection(BackupController ctrl) async {
+    final nameCtrl = TextEditingController(text: ctrl.activeSelection?.name ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Save selection'),
+        content: TextField(
+          controller: nameCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Selection name',
+            hintText: 'Nightly',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogCtx, nameCtrl.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
+    if (name == null || name.isEmpty) return;
+    await ctrl.saveCurrentSelection(name);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Saved selection "$name"')),
+    );
+  }
 
   List<Widget> _buildControlsAndProgress(
     BuildContext context,
@@ -219,6 +348,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onPause: ctrl.pauseBackup,
           onResume: ctrl.resumeBackup,
           onStop: ctrl.stopBackup,
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: TextButton.icon(
+            key: AppTestKeys.saveSelectionButton,
+            onPressed: isRunning ? null : () => _promptSaveSelection(ctrl),
+            icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+            label: Text(
+              ctrl.activeSelection != null ? 'Update selection' : 'Save selection',
+            ),
+          ),
         ),
         if (ctrl.statusMessage != null) ...[
           const SizedBox(height: 10),

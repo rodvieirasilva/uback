@@ -175,6 +175,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _save() async {
+    if (_homeSsidCtrl.text.trim().isNotEmpty) {
+      final granted = await widget.controller.requestHomeNetworkPermission();
+      if (!granted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Location permission is needed to read the Wi-Fi SSID at run time'),
+          ),
+        );
+      }
+    }
     await widget.controller.saveSettings(_collectSettings());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings saved')));
@@ -379,6 +389,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           schedule: _schedule,
           onChanged: (value) => setState(() => _schedule = value),
           homeSsidCtrl: _homeSsidCtrl,
+          savedSelections: ctrl.savedSelections,
           statusText: _scheduleStatus,
           runNowBusy: _scheduleRunBusy,
           onRunNow: _schedule.enabled ? _runScheduleNow : null,

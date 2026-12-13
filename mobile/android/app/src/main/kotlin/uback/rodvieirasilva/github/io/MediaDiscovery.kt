@@ -175,7 +175,7 @@ object MediaDiscovery {
             result[folder.id] = mapOf(
                 "count" to 0,
                 "totalBytes" to 0L,
-                "statusNote" to "Root folder · staged during backup",
+                "statusNote" to "Root folder · staged at backup",
             )
         }
         return result

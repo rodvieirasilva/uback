@@ -63,7 +63,12 @@ abstract class ScheduleBridge {
   Future<bool> runScheduleNow();
 }
 
-class MethodChannelNativeBridge implements NativeBackupBridge, ScheduleBridge {
+/// Optional interface for reading the home Wi-Fi SSID (needs location permission).
+abstract class HomeNetworkBridge {
+  Future<bool> requestHomeNetworkPermission();
+}
+
+class MethodChannelNativeBridge implements NativeBackupBridge, ScheduleBridge, HomeNetworkBridge {
   static const MethodChannel _methodChannel = MethodChannel('uback/native');
   static const EventChannel _eventChannel = EventChannel('uback/progress');
 
@@ -248,6 +253,13 @@ class MethodChannelNativeBridge implements NativeBackupBridge, ScheduleBridge {
   Future<bool> runScheduleNow() async {
     final ok = await _methodChannel.invokeMethod<bool>('scheduleRunNow');
     return ok == true;
+  }
+
+  @override
+  Future<bool> requestHomeNetworkPermission() async {
+    final res =
+        await _methodChannel.invokeMapMethod<Object?, Object?>('requestHomeNetworkPermission');
+    return res?['hasLocation'] == true;
   }
 
   static Map<String, String?> _parseTelegramAuth(Map<Object?, Object?>? raw) => {

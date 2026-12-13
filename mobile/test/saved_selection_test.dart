@@ -1,0 +1,115 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:uback/core/backup/backup_controller.dart';
+import 'package:uback/core/backup/media_source.dart';
+import 'package:uback/core/backup/native_bridge.dart';
+import 'package:uback/core/backup/schedule_coordinator.dart';
+import 'package:uback/core/config/app_config.dart';
+import 'package:uback/core/config/schedule_settings.dart';
+import 'package:uback/core/config/source_selection.dart';
+
+class _UnusedBridge implements NativeBackupBridge {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('NativeBackupBridge.${invocation.memberName} not used');
+}
+
+class _ScheduleBridge implements ScheduleBridge {
+  @override
+  Future<bool> saveScheduleConfig(Map<String, Object?> config) async => true;
+
+  @override
+  Future<void> clearScheduleConfig() async {}
+
+  @override
+  Future<Map<String, Object?>> getScheduleStatus() async => const {};
+
+  @override
+  Future<bool> runScheduleNow() async => true;
+}
+
+void main() {
+  group('SourceSelection', () {
+    test('create derives a stable id and encode/decode round-trips', () {
+      final selection = SourceSelection.create(
+        name: 'Nightly Gallery',
+        sourceIds: {'b', 'a'},
+      );
+      expect(selection.id, 'sel.nightly-gallery');
+
+      final restored =
+          SourceSelection.decodeList(SourceSelection.encodeList([selection])).single;
+      expect(restored.id, selection.id);
+      expect(restored.name, 'Nightly Gallery');
+      expect(restored.sourceIds, {'a', 'b'});
+    });
+
+    test('invalid json yields no selections', () {
+      expect(SourceSelection.decodeList(null), isEmpty);
+      expect(SourceSelection.decodeList('nope'), isEmpty);
+      expect(SourceSelection.decodeList('{"a":1}'), isEmpty);
+    });
+  });
+
+  group('BackupController saved selections', () {
+    late BackupController controller;
+
+    setUp(() {
+      final repo = AppSettingsRepository(
+        plainStore: InMemoryKeyValueStore(),
+        secureStore: InMemoryKeyValueStore(),
+        defaults: CompileTimeDefaults.toSettings(),
+      );
+      controller = BackupController(settingsRepo: repo, bridge: _UnusedBridge());
+    });
+
+    test('saving locks sources, applying restores them and removing unlocks', () async {
+      final initial = Set<String>.of(controller.settings.enabledSourceIds);
+      final saved = await controller.saveCurrentSelection('Nightly');
+      expect(controller.savedSelections.single.id, saved.id);
+      expect(controller.isSelectionLocked, isTrue);
+
+      // Locked: toggling a source is ignored.
+      await controller.toggleSourceNode(controller.mediaSources.first, false);
+      expect(controller.settings.enabledSourceIds, initial);
+
+      await controller.clearActiveSelection();
+      expect(controller.isSelectionLocked, isFalse);
+      await controller.toggleSourceNode(controller.mediaSources.first, false);
+      expect(controller.settings.enabledSourceIds, isNot(initial));
+
+      await controller.applySavedSelection(saved.id);
+      expect(controller.settings.enabledSourceIds, saved.sourceIds);
+
+      await controller.removeSavedSelection(saved.id);
+      expect(controller.savedSelections, isEmpty);
+      expect(controller.isSelectionLocked, isFalse);
+    });
+  });
+
+  group('ScheduleCoordinator custom preset', () {
+    test('resolves the chosen saved selection', () {
+      final coordinator = ScheduleCoordinator(_ScheduleBridge());
+      final settings = CompileTimeDefaults.toSettings().copyWith(
+        savedSelections: [
+          const SourceSelection(
+            id: 'sel.nightly',
+            name: 'Nightly',
+            sourceIds: {'camera.images'},
+          ),
+        ],
+        enabledSourceIds: {'screenshots'},
+      );
+
+      final ids = coordinator.resolveSourceIds(
+        const ScheduleSettings(
+          galleryAutoSync: true,
+          sourcePreset: GalleryPresets.custom,
+          customSelectionId: 'sel.nightly',
+        ),
+        settings,
+        {'camera.images', 'screenshots'},
+      );
+      expect(ids, {'camera.images'});
+    });
+  });
+}

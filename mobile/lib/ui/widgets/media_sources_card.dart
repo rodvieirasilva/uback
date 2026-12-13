@@ -17,6 +17,7 @@ class MediaSourcesCard extends StatelessWidget {
   final int selectedFiles;
   final int selectedBytes;
   final bool enabled;
+  final bool selectionLocked;
   final ValueChanged<bool> onSectionExpandedChanged;
   final ValueChanged<String> onToggleNodeExpanded;
   final void Function(MediaSource source, bool value) onToggle;
@@ -34,6 +35,7 @@ class MediaSourcesCard extends StatelessWidget {
     required this.selectedFiles,
     required this.selectedBytes,
     required this.enabled,
+    this.selectionLocked = false,
     required this.onSectionExpandedChanged,
     required this.onToggleNodeExpanded,
     required this.onToggle,
@@ -135,6 +137,25 @@ class MediaSourcesCard extends StatelessWidget {
             ),
           ],
         ),
+        if (selectionLocked) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(Icons.lock_outline, size: 14, color: cs.onSurfaceVariant),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  'Saved selection active · media sources are read-only',
+                  key: AppTestKeys.selectionReadOnlyNote,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ],
         if (sectionExpanded) ...[
           const SizedBox(height: 8),
           Card(
@@ -263,8 +284,7 @@ class _SourceNodeRow extends StatelessWidget {
                     child: Text(
                       estimateText,
                       key: AppTestKeys.sourceStats(node.id),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: cs.onSurfaceVariant,
                           ),

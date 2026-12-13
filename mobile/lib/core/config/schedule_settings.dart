@@ -10,6 +10,7 @@ class ScheduleSettings {
   final String homeSsid;
   final bool galleryAutoSync;
   final String sourcePreset;
+  final String customSelectionId;
   final int batteryFloorPercent;
   final int batchLimit;
   final int maxRunMinutes;
@@ -22,6 +23,7 @@ class ScheduleSettings {
     this.homeSsid = '',
     this.galleryAutoSync = false,
     this.sourcePreset = 'current',
+    this.customSelectionId = '',
     this.batteryFloorPercent = 20,
     this.batchLimit = 200,
     this.maxRunMinutes = 30,
@@ -37,6 +39,7 @@ class ScheduleSettings {
     String? homeSsid,
     bool? galleryAutoSync,
     String? sourcePreset,
+    String? customSelectionId,
     int? batteryFloorPercent,
     int? batchLimit,
     int? maxRunMinutes,
@@ -49,6 +52,7 @@ class ScheduleSettings {
       homeSsid: homeSsid ?? this.homeSsid,
       galleryAutoSync: galleryAutoSync ?? this.galleryAutoSync,
       sourcePreset: sourcePreset ?? this.sourcePreset,
+      customSelectionId: customSelectionId ?? this.customSelectionId,
       batteryFloorPercent: batteryFloorPercent ?? this.batteryFloorPercent,
       batchLimit: batchLimit ?? this.batchLimit,
       maxRunMinutes: maxRunMinutes ?? this.maxRunMinutes,

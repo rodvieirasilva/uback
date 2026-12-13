@@ -103,8 +103,21 @@ abstract final class AppTestKeys {
   static const String scheduleHomeSsidId = 'schedule_home_ssid_input';
   static const String scheduleBatteryFloorId = 'schedule_battery_floor_slider';
   static const String schedulePresetSummaryId = 'schedule_preset_summary';
+  static const String scheduleCustomSelectionId = 'schedule_custom_selection_dropdown';
   static const String scheduleRunNowId = 'schedule_run_now_btn';
   static const String scheduleStatusId = 'schedule_status_label';
+  static const String galleryAutoSyncSectionId = 'gallery_auto_sync_section';
+  static const String scheduleSectionId = 'schedule_section';
+
+  // Saved source selections
+  static const String savedSelectionButtonId = 'saved_selection_btn';
+  static const String saveSelectionButtonId = 'save_selection_btn';
+  static const String savedSelectionSheetId = 'saved_selection_sheet';
+  static const String selectionReadOnlyNoteId = 'selection_read_only_note';
+  static String savedSelectionEntryId(String id) => 'saved_selection_$id';
+  static ValueKey<String> savedSelectionEntry(String id) => ValueKey(savedSelectionEntryId(id));
+  static String savedSelectionDeleteId(String id) => 'saved_selection_delete_$id';
+  static ValueKey<String> savedSelectionDelete(String id) => ValueKey(savedSelectionDeleteId(id));
 
   // ValueKeys for Flutter finder convenience
   static const ValueKey<String> modeCopy = ValueKey(modeCopyId);
@@ -185,8 +198,12 @@ abstract final class AppTestKeys {
   static const ValueKey<String> scheduleHomeSsid = ValueKey(scheduleHomeSsidId);
   static const ValueKey<String> scheduleBatteryFloor = ValueKey(scheduleBatteryFloorId);
   static const ValueKey<String> schedulePresetSummary = ValueKey(schedulePresetSummaryId);
+  static const ValueKey<String> scheduleCustomSelection = ValueKey(scheduleCustomSelectionId);
   static const ValueKey<String> scheduleRunNow = ValueKey(scheduleRunNowId);
   static const ValueKey<String> scheduleStatus = ValueKey(scheduleStatusId);
+  static const ValueKey<String> savedSelectionButton = ValueKey(savedSelectionButtonId);
+  static const ValueKey<String> saveSelectionButton = ValueKey(saveSelectionButtonId);
+  static const ValueKey<String> selectionReadOnlyNote = ValueKey(selectionReadOnlyNoteId);
 }
 
 /// Wraps a widget with a Semantics identifier so both Flutter tests and native UIAutomator

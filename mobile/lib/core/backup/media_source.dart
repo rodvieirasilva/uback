@@ -32,6 +32,7 @@ class MediaSourceStats {
         fileCount: fileCount + other.fileCount,
         totalBytes: totalBytes + other.totalBytes,
         permissionRequired: permissionRequired || other.permissionRequired,
+        statusNote: statusNote ?? other.statusNote,
       );
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
 import '../config/custom_folder_config.dart';
 import '../config/smb_destination_config.dart';
+import '../config/source_selection.dart';
 import 'backup_destination.dart';
 import 'backup_queue_tracker.dart';
 import 'image_video_media_exporter.dart';
@@ -259,7 +260,7 @@ class BackupController extends ChangeNotifier {
   /// Toggles either a single leaf [MediaSource] or an entire hierarchical group
   /// and persists the selection immediately for the next session.
   Future<void> toggleSourceNode(MediaSource source, bool enabled) async {
-    if (_progress.isActive) return;
+    if (_progress.isActive || isSelectionLocked) return;
     final next = Set<String>.of(_settings.enabledSourceIds);
     if (enabled) {
       next.addAll(source.leafIds);
@@ -315,6 +316,70 @@ class BackupController extends ChangeNotifier {
     notifyListeners();
     await _settingsRepo.save(_settings);
     unawaited(refreshSourceStats());
+  }
+
+  List<SourceSelection> get savedSelections => _settings.savedSelections;
+
+  SourceSelection? get activeSelection {
+    for (final selection in _settings.savedSelections) {
+      if (selection.id == _settings.activeSelectionId) return selection;
+    }
+    return null;
+  }
+
+  /// When a saved selection is active the source toggles become read-only.
+  bool get isSelectionLocked => activeSelection != null;
+
+  /// Saves the current source selection under [name], replacing the active one
+  /// when the name is unchanged.
+  Future<SourceSelection> saveCurrentSelection(String name) async {
+    final existing = activeSelection;
+    final created = existing != null && existing.name == name.trim()
+        ? SourceSelection(
+            id: existing.id,
+            name: existing.name,
+            sourceIds: Set.unmodifiable(_settings.enabledSourceIds),
+          )
+        : SourceSelection.create(name: name, sourceIds: _settings.enabledSourceIds);
+    final updated = [
+      ..._settings.savedSelections.where((s) => s.id != created.id),
+      created,
+    ];
+    await _persistSession(
+      _settings.copyWith(savedSelections: updated, activeSelectionId: created.id),
+    );
+    return created;
+  }
+
+  Future<void> applySavedSelection(String selectionId) async {
+    SourceSelection? match;
+    for (final selection in _settings.savedSelections) {
+      if (selection.id == selectionId) match = selection;
+    }
+    if (match == null) return;
+    final available = _allRegisteredLeafIds;
+    await _persistSession(
+      _settings.copyWith(
+        enabledSourceIds: match.sourceIds.where(available.contains).toSet(),
+        activeSelectionId: match.id,
+      ),
+    );
+  }
+
+  Future<void> clearActiveSelection() async {
+    if (_settings.activeSelectionId.isEmpty) return;
+    await _persistSession(_settings.copyWith(activeSelectionId: ''));
+  }
+
+  Future<void> removeSavedSelection(String selectionId) async {
+    final updated = _settings.savedSelections.where((s) => s.id != selectionId).toList();
+    await _persistSession(
+      _settings.copyWith(
+        savedSelections: updated,
+        activeSelectionId:
+            _settings.activeSelectionId == selectionId ? '' : _settings.activeSelectionId,
+      ),
+    );
   }
 
   Future<void> _pollActiveBackupStatus() async {
@@ -415,6 +480,19 @@ class BackupController extends ChangeNotifier {
   Future<Map<String, Object?>> loadScheduleStatus() async => _schedule.status();
 
   Future<bool> runScheduleNow() async => _schedule.runNow();
+
+  /// Asks for the location permission needed to read the Wi-Fi SSID.
+  Future<bool> requestHomeNetworkPermission() async {
+    final bridge = _bridge;
+    if (bridge is! HomeNetworkBridge) return false;
+    // Dart cannot promote to an unrelated interface, so cast after the check.
+    final homeNetwork = bridge as HomeNetworkBridge;
+    try {
+      return await homeNetwork.requestHomeNetworkPermission();
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<AppSettings> resetSettingsToDefaults() async {
     _settings = await _settingsRepo.resetToDefaults();

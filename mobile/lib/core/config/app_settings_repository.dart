@@ -8,6 +8,7 @@ import 'custom_folder_config.dart';
 import 'key_value_store.dart';
 import 'schedule_settings.dart';
 import 'smb_destination_config.dart';
+import 'source_selection.dart';
 
 /// Persists full session configuration (destination, exporter, mode, batch limit,
 /// collapsible UI state, source toggles, custom folders, and credentials) with
@@ -35,9 +36,12 @@ class AppSettingsRepository {
   static const _kScheduleHomeSsid = 'uback_schedule_home_ssid';
   static const _kScheduleGallerySync = 'uback_schedule_gallery_sync';
   static const _kSchedulePreset = 'uback_schedule_preset';
+  static const _kScheduleCustomSelection = 'uback_schedule_custom_selection';
   static const _kScheduleBatteryFloor = 'uback_schedule_battery_floor';
   static const _kScheduleBatchLimit = 'uback_schedule_batch_limit';
   static const _kScheduleMaxRun = 'uback_schedule_max_run_minutes';
+  static const _kSavedSelections = 'uback_saved_selections';
+  static const _kActiveSelection = 'uback_active_selection';
   static const _kCheckpointQueue = 'uback_checkpoint_queue';
   static const _kCheckpointCursor = 'uback_checkpoint_cursor';
 
@@ -109,6 +113,7 @@ class AppSettingsRepository {
     final homeSsid = await _plainStore.read(_kScheduleHomeSsid);
     final gallerySync = await _plainStore.read(_kScheduleGallerySync);
     final preset = await _plainStore.read(_kSchedulePreset);
+    final customSelection = await _plainStore.read(_kScheduleCustomSelection);
     final batteryFloor = await _plainStore.read(_kScheduleBatteryFloor);
     final batchLimit = await _plainStore.read(_kScheduleBatchLimit);
     final maxRun = await _plainStore.read(_kScheduleMaxRun);
@@ -120,6 +125,7 @@ class AppSettingsRepository {
       homeSsid: homeSsid ?? defaults.homeSsid,
       galleryAutoSync: _parseBool(gallerySync, defaults.galleryAutoSync),
       sourcePreset: preset ?? defaults.sourcePreset,
+      customSelectionId: customSelection ?? defaults.customSelectionId,
       batteryFloorPercent: int.tryParse(batteryFloor ?? '') ?? defaults.batteryFloorPercent,
       batchLimit: int.tryParse(batchLimit ?? '') ?? defaults.batchLimit,
       maxRunMinutes: int.tryParse(maxRun ?? '') ?? defaults.maxRunMinutes,
@@ -134,6 +140,7 @@ class AppSettingsRepository {
     await _plainStore.write(_kScheduleHomeSsid, schedule.homeSsid.trim());
     await _plainStore.write(_kScheduleGallerySync, schedule.galleryAutoSync.toString());
     await _plainStore.write(_kSchedulePreset, schedule.sourcePreset);
+    await _plainStore.write(_kScheduleCustomSelection, schedule.customSelectionId);
     await _plainStore.write(_kScheduleBatteryFloor, schedule.batteryFloorPercent.toString());
     await _plainStore.write(_kScheduleBatchLimit, schedule.batchLimit.toString());
     await _plainStore.write(_kScheduleMaxRun, schedule.maxRunMinutes.toString());
@@ -160,6 +167,8 @@ class AppSettingsRepository {
     final extraDestinationsRaw = await _plainStore.read(_kExtraDestinations);
     final enabledSourcesRaw = await _plainStore.read(_kEnabledSources);
     final customFoldersRaw = await _plainStore.read(_kCustomFolders);
+    final savedSelectionsRaw = await _plainStore.read(_kSavedSelections);
+    final activeSelectionId = await _plainStore.read(_kActiveSelection);
     final schedule = await _loadSchedule();
 
     final enabledSourceIds = enabledSourcesRaw != null
@@ -269,6 +278,10 @@ class AppSettingsRepository {
       enabledSourceIds: enabledSourceIds,
       customFolders: customFolders,
       schedule: schedule,
+      savedSelections: savedSelectionsRaw != null
+          ? SourceSelection.decodeList(savedSelectionsRaw)
+          : _defaults.savedSelections,
+      activeSelectionId: activeSelectionId ?? _defaults.activeSelectionId,
     );
   }
 
@@ -308,6 +321,8 @@ class AppSettingsRepository {
       CustomFolderConfig.encodeList(settings.customFolders),
     );
     await _saveSchedule(settings.schedule);
+    await _plainStore.write(_kSavedSelections, SourceSelection.encodeList(settings.savedSelections));
+    await _plainStore.write(_kActiveSelection, settings.activeSelectionId);
 
     await _secureStore.write(_kSecretUser, settings.username.trim());
     await _secureStore.write(_kSecretPass, settings.password);
@@ -349,9 +364,12 @@ class AppSettingsRepository {
       _kScheduleHomeSsid,
       _kScheduleGallerySync,
       _kSchedulePreset,
+      _kScheduleCustomSelection,
       _kScheduleBatteryFloor,
       _kScheduleBatchLimit,
       _kScheduleMaxRun,
+      _kSavedSelections,
+      _kActiveSelection,
       _kCheckpointQueue,
       _kCheckpointCursor,
     ]) {

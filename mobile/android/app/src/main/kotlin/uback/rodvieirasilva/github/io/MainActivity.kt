@@ -152,6 +152,22 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            "requestHomeNetworkPermission" -> {
+                val permission = Manifest.permission.ACCESS_FINE_LOCATION
+                if (ContextCompat.checkSelfPermission(this, permission) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    result.success(currentPermissionState())
+                } else {
+                    pendingPermissionResult = result
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(permission),
+                        PERM_REQUEST_CODE,
+                    )
+                }
+            }
+
             "openAllFilesAccessSettings" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
@@ -530,10 +546,15 @@ class MainActivity : FlutterActivity() {
             true
         }
 
+        val hasLocation =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+
         return mapOf(
             "hasMedia" to (hasMedia || hasAllFiles),
             "hasAllFiles" to hasAllFiles,
             "hasNotifications" to hasNotifications,
+            "hasLocation" to hasLocation,
         )
     }
 

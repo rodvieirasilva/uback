@@ -5,6 +5,7 @@ import '../utils/path_sanitizer.dart';
 import 'custom_folder_config.dart';
 import 'schedule_settings.dart';
 import 'smb_destination_config.dart';
+import 'source_selection.dart';
 
 class AppSettings {
   final String destinationType;
@@ -33,6 +34,8 @@ class AppSettings {
   final Set<String> enabledSourceIds;
   final List<CustomFolderConfig> customFolders;
   final ScheduleSettings schedule;
+  final List<SourceSelection> savedSelections;
+  final String activeSelectionId;
 
   const AppSettings({
     this.destinationType = SmbNasDestination.typeId,
@@ -61,6 +64,8 @@ class AppSettings {
     this.enabledSourceIds = defaultEnabledMediaSourceIds,
     this.customFolders = const [],
     this.schedule = const ScheduleSettings(),
+    this.savedSelections = const [],
+    this.activeSelectionId = '',
   });
 
   bool isSourceEnabled(String sourceId) => enabledSourceIds.contains(sourceId);
@@ -143,6 +148,8 @@ class AppSettings {
     Set<String>? enabledSourceIds,
     List<CustomFolderConfig>? customFolders,
     ScheduleSettings? schedule,
+    List<SourceSelection>? savedSelections,
+    String? activeSelectionId,
   }) {
     return AppSettings(
       destinationType: destinationType ?? this.destinationType,
@@ -171,6 +178,8 @@ class AppSettings {
       enabledSourceIds: enabledSourceIds ?? this.enabledSourceIds,
       customFolders: customFolders ?? this.customFolders,
       schedule: schedule ?? this.schedule,
+      savedSelections: savedSelections ?? this.savedSelections,
+      activeSelectionId: activeSelectionId ?? this.activeSelectionId,
     );
   }
 }

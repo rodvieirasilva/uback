@@ -24,6 +24,14 @@ class ScheduleCoordinator {
     if (!schedule.galleryAutoSync) {
       return settings.enabledSourceIds.where(availableIds.contains).toSet();
     }
+    if (schedule.sourcePreset == GalleryPresets.custom &&
+        schedule.customSelectionId.isNotEmpty) {
+      for (final selection in settings.savedSelections) {
+        if (selection.id == schedule.customSelectionId) {
+          return selection.sourceIds.where(availableIds.contains).toSet();
+        }
+      }
+    }
     return GalleryPresets.resolve(
       schedule.sourcePreset,
       currentEnabled: settings.enabledSourceIds,

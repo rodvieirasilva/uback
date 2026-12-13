@@ -95,7 +95,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Current selection · Copy'), findsOneWidget);
+      expect(find.text('Off · nothing is mirrored automatically'), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(AppTestKeys.scheduleGallerySync));
       await tester.tap(find.byKey(AppTestKeys.scheduleGallerySync));
@@ -103,6 +103,7 @@ void main() {
 
       expect(schedule.galleryAutoSync, isTrue);
       expect(find.text('Gallery only'), findsOneWidget);
+      expect(find.text('Gallery · 4 sources · incremental'), findsOneWidget);
     });
 
     testWidgets('run now invokes the callback', (tester) async {
