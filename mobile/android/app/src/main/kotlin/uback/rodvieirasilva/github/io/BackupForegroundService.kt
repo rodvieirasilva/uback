@@ -443,8 +443,12 @@ class BackupForegroundService : Service() {
                         isPaused = state == "paused",
                     )
                 }
-            } else if (state == "completed" || state == "cancelled" || state == "error") {
-                BackupNotifications.completion(this, 
+            } else if ((state == "completed" || state == "cancelled" || state == "error") &&
+                !(request.trigger == "gallery_sync" && state == "completed")
+            ) {
+                // Gallery mirroring stays quiet on success; failures are still reported.
+                BackupNotifications.completion(
+                    this,
                     state = state,
                     transferred = transferred,
                     skipped = skipped,

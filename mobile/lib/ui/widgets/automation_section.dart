@@ -292,13 +292,18 @@ class _ScheduleEntryCard extends StatelessWidget {
                 ),
             ],
           ),
+          const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             key: AppTestKeys.scheduleSelection(entry.id),
             initialValue: savedSelections.any((s) => s.id == entry.sourceSelectionId)
                 ? entry.sourceSelectionId
                 : '',
             isExpanded: true,
-            decoration: InputDecoration(labelText: l10n.scheduleSourcesLabel),
+            decoration: InputDecoration(
+              labelText: l10n.scheduleSourcesLabel,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            ),
             items: [
               DropdownMenuItem(value: '', child: Text(l10n.currentSelection)),
               for (final selection in savedSelections)
