@@ -10,7 +10,9 @@ class ScheduleConfigTest {
     fun `json round trip preserves destination and source selection`() {
         val config = ScheduleConfig(
             enabled = true,
-            intervalMinutes = 360,
+            schedules = listOf(
+                ScheduleEntry(id = "weekday", days = setOf(1, 3), hour = 22, minute = 30),
+            ),
             wifiOnly = false,
             chargingOnly = true,
             homeSsid = "Home",
@@ -55,18 +57,28 @@ class ScheduleConfigTest {
     }
 
     @Test
-    fun `fromMap clamps unsafe intervals and keeps source list sorted input`() {
+    fun `fromMap keeps schedules and destination`() {
         val config = ScheduleConfig.fromMap(
             mapOf(
                 "enabled" to true,
-                "intervalMinutes" to 1,
+                "schedules" to listOf(
+                    mapOf(
+                        "id" to "s1",
+                        "days" to listOf(1, 2),
+                        "hour" to 22,
+                        "minute" to 15,
+                    ),
+                ),
                 "enabledSourceIds" to listOf("camera.images"),
                 "host" to " nas ",
                 "share" to " backup ",
             ),
             customFolders = emptyList(),
         )
-        assertEquals(ScheduleConfig.MIN_INTERVAL_MINUTES, config.intervalMinutes)
+        assertEquals("s1", config.schedules.single().id)
+        assertEquals(setOf(1, 2), config.schedules.single().days)
+        assertEquals(22, config.schedules.single().hour)
+        assertEquals(15, config.schedules.single().minute)
         assertEquals(setOf("camera.images"), config.enabledSourceIds)
         assertEquals("nas", config.host)
         assertEquals("backup", config.share)

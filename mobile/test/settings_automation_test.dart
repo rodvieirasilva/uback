@@ -102,8 +102,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(schedule.galleryAutoSync, isTrue);
-      expect(find.text('Gallery only'), findsOneWidget);
-      expect(find.text('Gallery · 4 sources · incremental'), findsOneWidget);
+      expect(find.text('Gallery · incremental mirror'), findsOneWidget);
     });
 
     testWidgets('run now invokes the callback', (tester) async {
@@ -142,16 +141,12 @@ void main() {
 
       await controller.saveSettings(
         base.copyWith(
-          schedule: const ScheduleSettings(
-            enabled: true,
-            galleryAutoSync: true,
-            sourcePreset: 'gallery',
-          ),
+          schedule: const ScheduleSettings(enabled: true, galleryAutoSync: true),
         ),
       );
 
       expect(bridge.saved, isNotNull);
-      expect(bridge.saved!['sourcePreset'], 'gallery');
+      expect(bridge.saved!['galleryAutoSync'], isTrue);
       expect(bridge.saved!['enabledSourceIds'], contains('camera.images'));
       expect(bridge.saved!['deviceFolder'], isNotEmpty);
 

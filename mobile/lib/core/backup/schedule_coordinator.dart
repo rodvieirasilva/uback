@@ -15,28 +15,19 @@ class ScheduleCoordinator {
 
   bool get isAvailable => bridge != null;
 
-  /// Resolves the selected preset against the sources registered on this device.
+  /// Resolves the source set for automation.
+  ///
+  /// Gallery mirroring is deliberately fixed to the gallery preset (photos,
+  /// videos, RAW, screenshots); scheduled backups use the current selection.
   Set<String> resolveSourceIds(
     ScheduleSettings schedule,
     AppSettings settings,
     Set<String> availableIds,
   ) {
-    if (!schedule.galleryAutoSync) {
-      return settings.enabledSourceIds.where(availableIds.contains).toSet();
+    if (schedule.galleryAutoSync) {
+      return GalleryPresets.gallerySourceIds.where(availableIds.contains).toSet();
     }
-    if (schedule.sourcePreset == GalleryPresets.custom &&
-        schedule.customSelectionId.isNotEmpty) {
-      for (final selection in settings.savedSelections) {
-        if (selection.id == schedule.customSelectionId) {
-          return selection.sourceIds.where(availableIds.contains).toSet();
-        }
-      }
-    }
-    return GalleryPresets.resolve(
-      schedule.sourcePreset,
-      currentEnabled: settings.enabledSourceIds,
-      availableIds: availableIds,
-    );
+    return settings.enabledSourceIds.where(availableIds.contains).toSet();
   }
 
   /// Seals the automation config natively and (re)enqueues periodic work.

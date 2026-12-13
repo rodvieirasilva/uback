@@ -30,13 +30,11 @@ class AppSettingsRepository {
   static const _kEnabledSources = 'uback_enabled_sources';
   static const _kCustomFolders = 'uback_custom_folders';
   static const _kScheduleEnabled = 'uback_schedule_enabled';
-  static const _kScheduleInterval = 'uback_schedule_interval_minutes';
+  static const _kScheduleJobs = 'uback_schedule_jobs';
   static const _kScheduleWifiOnly = 'uback_schedule_wifi_only';
   static const _kScheduleChargingOnly = 'uback_schedule_charging_only';
   static const _kScheduleHomeSsid = 'uback_schedule_home_ssid';
   static const _kScheduleGallerySync = 'uback_schedule_gallery_sync';
-  static const _kSchedulePreset = 'uback_schedule_preset';
-  static const _kScheduleCustomSelection = 'uback_schedule_custom_selection';
   static const _kScheduleBatteryFloor = 'uback_schedule_battery_floor';
   static const _kScheduleBatchLimit = 'uback_schedule_batch_limit';
   static const _kScheduleMaxRun = 'uback_schedule_max_run_minutes';
@@ -107,25 +105,22 @@ class AppSettingsRepository {
   Future<ScheduleSettings> _loadSchedule() async {
     final defaults = _defaults.schedule;
     final enabled = await _plainStore.read(_kScheduleEnabled);
-    final interval = await _plainStore.read(_kScheduleInterval);
+    final jobs = await _plainStore.read(_kScheduleJobs);
     final wifiOnly = await _plainStore.read(_kScheduleWifiOnly);
     final chargingOnly = await _plainStore.read(_kScheduleChargingOnly);
     final homeSsid = await _plainStore.read(_kScheduleHomeSsid);
     final gallerySync = await _plainStore.read(_kScheduleGallerySync);
-    final preset = await _plainStore.read(_kSchedulePreset);
-    final customSelection = await _plainStore.read(_kScheduleCustomSelection);
     final batteryFloor = await _plainStore.read(_kScheduleBatteryFloor);
     final batchLimit = await _plainStore.read(_kScheduleBatchLimit);
     final maxRun = await _plainStore.read(_kScheduleMaxRun);
+    final storedJobs = BackupSchedule.decodeList(jobs);
     return ScheduleSettings(
       enabled: _parseBool(enabled, defaults.enabled),
-      intervalMinutes: int.tryParse(interval ?? '') ?? defaults.intervalMinutes,
+      schedules: storedJobs.isEmpty ? defaults.schedules : storedJobs,
       wifiOnly: _parseBool(wifiOnly, defaults.wifiOnly),
       chargingOnly: _parseBool(chargingOnly, defaults.chargingOnly),
       homeSsid: homeSsid ?? defaults.homeSsid,
       galleryAutoSync: _parseBool(gallerySync, defaults.galleryAutoSync),
-      sourcePreset: preset ?? defaults.sourcePreset,
-      customSelectionId: customSelection ?? defaults.customSelectionId,
       batteryFloorPercent: int.tryParse(batteryFloor ?? '') ?? defaults.batteryFloorPercent,
       batchLimit: int.tryParse(batchLimit ?? '') ?? defaults.batchLimit,
       maxRunMinutes: int.tryParse(maxRun ?? '') ?? defaults.maxRunMinutes,
@@ -134,13 +129,11 @@ class AppSettingsRepository {
 
   Future<void> _saveSchedule(ScheduleSettings schedule) async {
     await _plainStore.write(_kScheduleEnabled, schedule.enabled.toString());
-    await _plainStore.write(_kScheduleInterval, schedule.intervalMinutes.toString());
+    await _plainStore.write(_kScheduleJobs, BackupSchedule.encodeList(schedule.schedules));
     await _plainStore.write(_kScheduleWifiOnly, schedule.wifiOnly.toString());
     await _plainStore.write(_kScheduleChargingOnly, schedule.chargingOnly.toString());
     await _plainStore.write(_kScheduleHomeSsid, schedule.homeSsid.trim());
     await _plainStore.write(_kScheduleGallerySync, schedule.galleryAutoSync.toString());
-    await _plainStore.write(_kSchedulePreset, schedule.sourcePreset);
-    await _plainStore.write(_kScheduleCustomSelection, schedule.customSelectionId);
     await _plainStore.write(_kScheduleBatteryFloor, schedule.batteryFloorPercent.toString());
     await _plainStore.write(_kScheduleBatchLimit, schedule.batchLimit.toString());
     await _plainStore.write(_kScheduleMaxRun, schedule.maxRunMinutes.toString());
@@ -358,13 +351,11 @@ class AppSettingsRepository {
       _kEnabledSources,
       _kCustomFolders,
       _kScheduleEnabled,
-      _kScheduleInterval,
+      _kScheduleJobs,
       _kScheduleWifiOnly,
       _kScheduleChargingOnly,
       _kScheduleHomeSsid,
       _kScheduleGallerySync,
-      _kSchedulePreset,
-      _kScheduleCustomSelection,
       _kScheduleBatteryFloor,
       _kScheduleBatchLimit,
       _kScheduleMaxRun,

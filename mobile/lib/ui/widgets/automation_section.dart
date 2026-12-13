@@ -1,21 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/backup/media_source.dart';
 import '../../core/config/schedule_settings.dart';
-import '../../core/config/source_selection.dart';
 import '../../core/testing/test_keys.dart';
 
 /// Settings card for the two independent automation concepts:
 ///
-/// * **Gallery auto-sync** - Google Photos style: continuously mirrors new
-///   gallery/chat media (incremental, already verified files are skipped).
-/// * **Scheduled backups** - WhatsApp style: a recurring full backup at a
-///   chosen interval, gated by Wi-Fi / home network / battery.
+/// * **Gallery auto-sync** - Google Photos style: mirrors new gallery media
+///   (incremental; already verified files are skipped).
+/// * **Scheduled backups** - WhatsApp style: a list of recurring backups, each
+///   with weekday checkboxes and an exact hour/minute.
 class AutomationSection extends StatelessWidget {
   final ScheduleSettings schedule;
   final ValueChanged<ScheduleSettings> onChanged;
   final TextEditingController homeSsidCtrl;
-  final List<SourceSelection> savedSelections;
   final String statusText;
   final bool runNowBusy;
   final VoidCallback? onRunNow;
@@ -25,35 +22,19 @@ class AutomationSection extends StatelessWidget {
     required this.schedule,
     required this.onChanged,
     required this.homeSsidCtrl,
-    this.savedSelections = const [],
     required this.statusText,
     this.runNowBusy = false,
     this.onRunNow,
   });
 
-  static const List<int> intervalOptions = [15, 60, 360, 720, 1440];
-
-  static String intervalLabel(int minutes) {
-    if (minutes % 1440 == 0) return '${minutes ~/ 1440} day';
-    if (minutes % 60 == 0) return '${minutes ~/ 60} h';
-    return '$minutes min';
-  }
-
-  static String presetLabel(String preset) => switch (preset) {
-        GalleryPresets.gallery => 'Gallery only',
-        GalleryPresets.galleryChats => 'Gallery + chats',
-        GalleryPresets.custom => 'Saved selection',
-        _ => 'Current selection',
-      };
-
-  String get _presetSummary {
-    if (!schedule.galleryAutoSync) return 'Off · nothing is mirrored automatically';
-    return switch (schedule.sourcePreset) {
-      GalleryPresets.gallery => 'Gallery · ${GalleryPresets.gallerySourceIds.length} sources · incremental',
-      GalleryPresets.galleryChats => 'Gallery + chats · incremental',
-      GalleryPresets.custom => 'Saved selection · incremental',
-      _ => 'Current selection · incremental',
-    };
+  static String nextScheduleId(List<BackupSchedule> schedules) {
+    var max = 0;
+    for (final schedule in schedules) {
+      final match = RegExp(r'(\d+)$').firstMatch(schedule.id);
+      final value = int.tryParse(match?.group(1) ?? '');
+      if (value != null && value > max) max = value;
+    }
+    return 's${max + 1}';
   }
 
   @override
@@ -77,8 +58,8 @@ class AutomationSection extends StatelessWidget {
               icon: Icons.photo_library_outlined,
               title: 'Gallery auto-sync',
               subtitle:
-                  'Google Photos style: mirrors new photos, videos and chats in the background. '
-                  'Already verified files are skipped, so each run only transfers what changed.',
+                  'Google Photos style: mirrors new camera photos, videos, RAW and '
+                  'screenshots in the background. Already verified files are skipped.',
               children: [
                 SwitchListTile(
                   key: AppTestKeys.scheduleGallerySync,
@@ -86,73 +67,12 @@ class AutomationSection extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Mirror gallery automatically'),
                   value: schedule.galleryAutoSync,
-                  onChanged: (value) => onChanged(
-                    schedule.copyWith(
-                      galleryAutoSync: value,
-                      sourcePreset: value && schedule.sourcePreset == GalleryPresets.current
-                          ? GalleryPresets.gallery
-                          : schedule.sourcePreset,
-                    ),
-                  ),
+                  onChanged: (value) => onChanged(schedule.copyWith(galleryAutoSync: value)),
                 ),
-                if (schedule.galleryAutoSync) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: schedule.sourcePreset,
-                    decoration: const InputDecoration(labelText: 'What to mirror'),
-                    items: [
-                      for (final preset in GalleryPresets.all)
-                        DropdownMenuItem(value: preset, child: Text(presetLabel(preset))),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      var next = schedule.copyWith(sourcePreset: value);
-                      if (value == GalleryPresets.custom &&
-                          next.customSelectionId.isEmpty &&
-                          savedSelections.isNotEmpty) {
-                        next = next.copyWith(customSelectionId: savedSelections.first.id);
-                      }
-                      onChanged(next);
-                    },
-                  ),
-                  if (schedule.sourcePreset == GalleryPresets.custom) ...[
-                    const SizedBox(height: 8),
-                    if (savedSelections.isEmpty)
-                      Text(
-                        'Save a selection on the Home screen first.',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: cs.onSurfaceVariant),
-                      )
-                    else
-                      DropdownButtonFormField<String>(
-                        key: AppTestKeys.scheduleCustomSelection,
-                        initialValue: savedSelections.any((s) => s.id == schedule.customSelectionId)
-                            ? schedule.customSelectionId
-                            : savedSelections.first.id,
-                        decoration: const InputDecoration(labelText: 'Saved selection'),
-                        items: [
-                          for (final selection in savedSelections)
-                            DropdownMenuItem(
-                              value: selection.id,
-                              child: Text(
-                                '${selection.name} (${selection.sourceIds.length})',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            onChanged(schedule.copyWith(customSelectionId: value));
-                          }
-                        },
-                      ),
-                  ],
-                ],
-                const SizedBox(height: 8),
                 Text(
-                  _presetSummary,
+                  schedule.galleryAutoSync
+                      ? 'Gallery · incremental mirror'
+                      : 'Off · nothing is mirrored automatically',
                   key: AppTestKeys.schedulePresetSummary,
                   style: Theme.of(context)
                       .textTheme
@@ -169,8 +89,8 @@ class AutomationSection extends StatelessWidget {
               icon: Icons.schedule_outlined,
               title: 'Scheduled backups',
               subtitle:
-                  'WhatsApp style: a recurring full backup at your chosen interval. '
-                  'Runs in the background with Wi-Fi and battery gates.',
+                  'WhatsApp style: recurring full backups. Pick the weekdays and the '
+                  'exact time for each schedule.',
               children: [
                 SwitchListTile(
                   key: AppTestKeys.scheduleEnable,
@@ -182,20 +102,37 @@ class AutomationSection extends StatelessWidget {
                 ),
                 if (schedule.enabled) ...[
                   const Divider(height: 12),
-                  DropdownButtonFormField<int>(
-                    key: AppTestKeys.scheduleInterval,
-                    initialValue: schedule.intervalMinutes,
-                    decoration: const InputDecoration(labelText: 'Frequency'),
-                    items: [
-                      for (final minutes in intervalOptions)
-                        DropdownMenuItem(value: minutes, child: Text(intervalLabel(minutes))),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        onChanged(schedule.copyWith(intervalMinutes: value));
-                      }
-                    },
+                  for (var index = 0; index < schedule.schedules.length; index++)
+                    _ScheduleEntryCard(
+                      index: index,
+                      entry: schedule.schedules[index],
+                      onChanged: (updated) {
+                        final list = [...schedule.schedules];
+                        list[index] = updated;
+                        onChanged(schedule.copyWith(schedules: list));
+                      },
+                      onRemove: schedule.schedules.length <= 1
+                          ? null
+                          : () {
+                              final list = [...schedule.schedules]..removeAt(index);
+                              onChanged(schedule.copyWith(schedules: list));
+                            },
+                    ),
+                  const SizedBox(height: 4),
+                  OutlinedButton.icon(
+                    key: AppTestKeys.scheduleAdd,
+                    onPressed: () => onChanged(
+                      schedule.copyWith(
+                        schedules: [
+                          ...schedule.schedules,
+                          BackupSchedule(id: nextScheduleId(schedule.schedules)),
+                        ],
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_alarm, size: 18),
+                    label: const Text('Add schedule'),
                   ),
+                  const Divider(height: 20),
                   SwitchListTile(
                     key: AppTestKeys.scheduleWifiOnly,
                     dense: true,
@@ -261,6 +198,98 @@ class AutomationSection extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScheduleEntryCard extends StatelessWidget {
+  final int index;
+  final BackupSchedule entry;
+  final ValueChanged<BackupSchedule> onChanged;
+  final VoidCallback? onRemove;
+
+  const _ScheduleEntryCard({
+    required this.index,
+    required this.entry,
+    required this.onChanged,
+    this.onRemove,
+  });
+
+  Future<void> _pickTime(BuildContext context) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: entry.hour, minute: entry.minute),
+    );
+    if (picked != null) {
+      onChanged(entry.copyWith(hour: picked.hour, minute: picked.minute));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Checkbox(
+                key: AppTestKeys.scheduleEntryEnabled(entry.id),
+                value: entry.enabled,
+                onChanged: (value) => onChanged(entry.copyWith(enabled: value ?? true)),
+              ),
+              Expanded(
+                child: Text(
+                  'Schedule ${index + 1}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              TextButton.icon(
+                key: AppTestKeys.scheduleTime(entry.id),
+                onPressed: () => _pickTime(context),
+                icon: const Icon(Icons.access_time, size: 16),
+                label: Text(entry.timeLabel),
+              ),
+              IconButton(
+                key: AppTestKeys.scheduleRemove(entry.id),
+                tooltip: 'Remove schedule',
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (var day = 1; day <= 7; day++)
+                FilterChip(
+                  key: AppTestKeys.scheduleDay(entry.id, day),
+                  label: Text(BackupSchedule.weekdayLabels[day - 1]),
+                  selected: entry.weekdays.contains(day),
+                  onSelected: (selected) {
+                    final next = Set<int>.of(entry.weekdays);
+                    if (selected) {
+                      next.add(day);
+                    } else {
+                      next.remove(day);
+                    }
+                    if (next.isNotEmpty) onChanged(entry.copyWith(weekdays: next));
+                  },
+                ),
+            ],
           ),
         ],
       ),

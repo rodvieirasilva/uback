@@ -3,6 +3,46 @@ package uback.rodvieirasilva.github.io
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** One recurring backup window (weekdays 1=Mon..7=Sun at a local hour:minute). */
+data class ScheduleEntry(
+    val id: String,
+    val days: Set<Int> = (1..7).toSet(),
+    val hour: Int = 3,
+    val minute: Int = 0,
+    val enabled: Boolean = true,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("days", JSONArray(days.sorted()))
+        .put("hour", hour)
+        .put("minute", minute)
+        .put("enabled", enabled)
+
+    companion object {
+        fun fromJson(obj: JSONObject): ScheduleEntry = ScheduleEntry(
+            id = obj.optString("id"),
+            days = obj.optJSONArray("days")?.let { arr ->
+                (0 until arr.length())
+                    .map { arr.optInt(it, -1) }
+                    .filter { it in 1..7 }
+                    .toSet()
+            } ?: (1..7).toSet(),
+            hour = obj.optInt("hour", 3).coerceIn(0, 23),
+            minute = obj.optInt("minute", 0).coerceIn(0, 59),
+            enabled = obj.optBoolean("enabled", true),
+        )
+
+        fun fromMap(map: Map<*, *>): ScheduleEntry = ScheduleEntry(
+            id = (map["id"] as? String).orEmpty(),
+            days = (map["days"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.toSet()
+                ?: (1..7).toSet(),
+            hour = ((map["hour"] as? Number)?.toInt() ?: 3).coerceIn(0, 23),
+            minute = ((map["minute"] as? Number)?.toInt() ?: 0).coerceIn(0, 59),
+            enabled = map["enabled"] as? Boolean ?: true,
+        )
+    }
+}
+
 /**
  * Immutable `uback.schedule.v1` payload: everything [BackupSchedulerWorker] needs to run a
  * backup without a Flutter engine, sealed at rest by [ScheduleConfigStore].
@@ -12,7 +52,7 @@ import org.json.JSONObject
 data class ScheduleConfig(
     val schemaVersion: Int = SCHEMA_VERSION,
     val enabled: Boolean = false,
-    val intervalMinutes: Int = 60,
+    val schedules: List<ScheduleEntry> = listOf(ScheduleEntry(id = "default")),
     val wifiOnly: Boolean = true,
     val chargingOnly: Boolean = false,
     val homeSsid: String? = null,
@@ -62,7 +102,7 @@ data class ScheduleConfig(
         val root = JSONObject()
             .put("schemaVersion", schemaVersion)
             .put("enabled", enabled)
-            .put("intervalMinutes", intervalMinutes)
+            .put("schedules", JSONArray(schedules.map { it.toJson() }))
             .put("wifiOnly", wifiOnly)
             .put("chargingOnly", chargingOnly)
             .put("homeSsid", homeSsid ?: "")
@@ -92,14 +132,15 @@ data class ScheduleConfig(
 
     companion object {
         const val SCHEMA_VERSION = 1
-        const val MIN_INTERVAL_MINUTES = 15
 
         /** Maps the MethodChannel payload plus already-parsed custom folders. */
         fun fromMap(map: Map<*, *>, customFolders: List<CustomFolderSpec>): ScheduleConfig =
             ScheduleConfig(
                 enabled = map["enabled"] as? Boolean ?: false,
-                intervalMinutes = ((map["intervalMinutes"] as? Number)?.toInt() ?: 60)
-                    .coerceAtLeast(MIN_INTERVAL_MINUTES),
+                schedules = (map["schedules"] as? List<*>)
+                    ?.mapNotNull { (it as? Map<*, *>)?.let(ScheduleEntry::fromMap) }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: listOf(ScheduleEntry(id = "default")),
                 wifiOnly = map["wifiOnly"] as? Boolean ?: true,
                 chargingOnly = map["chargingOnly"] as? Boolean ?: false,
                 homeSsid = (map["homeSsid"] as? String)?.trim()?.takeIf { it.isNotEmpty() },
@@ -144,7 +185,11 @@ data class ScheduleConfig(
             return ScheduleConfig(
                 schemaVersion = root.optInt("schemaVersion", SCHEMA_VERSION),
                 enabled = root.optBoolean("enabled", false),
-                intervalMinutes = root.optInt("intervalMinutes", 60),
+                schedules = root.optJSONArray("schedules")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.let(ScheduleEntry::fromJson)
+                    }
+                }?.takeIf { it.isNotEmpty() } ?: listOf(ScheduleEntry(id = "default")),
                 wifiOnly = root.optBoolean("wifiOnly", true),
                 chargingOnly = root.optBoolean("chargingOnly", false),
                 homeSsid = root.optString("homeSsid").takeIf { it.isNotBlank() },

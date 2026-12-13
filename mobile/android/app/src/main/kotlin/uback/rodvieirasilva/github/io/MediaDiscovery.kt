@@ -1,7 +1,9 @@
 package uback.rodvieirasilva.github.io
 
+import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -178,7 +180,29 @@ object MediaDiscovery {
                 "statusNote" to "Root folder · staged at backup",
             )
         }
+        if (!hasMediaAccess(context)) {
+            // Without media access every MediaStore-backed source is unreadable:
+            // say so instead of showing a misleading 0 files / 0 B.
+            for ((id, current) in result.entries.toList()) {
+                if (current["statusNote"] == null) {
+                    result[id] = current + mapOf("permissionRequired" to true)
+                }
+            }
+        }
         return result
+    }
+
+    private fun hasMediaAccess(context: Context): Boolean {
+        val mediaGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        val allFiles = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            android.os.Environment.isExternalStorageManager()
+        return mediaGranted || allFiles
     }
 
     private fun accumulateMediaStoreStats(

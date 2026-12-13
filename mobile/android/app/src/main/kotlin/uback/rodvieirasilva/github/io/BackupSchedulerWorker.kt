@@ -37,62 +37,73 @@ class BackupSchedulerWorker(
             return Result.failure()
         }
 
-        val decision = withContext(Dispatchers.IO) {
-            ScheduleDecisionEngine.decide(
-                ScheduleDecisionInput(
-                    wifiConnected = NetworkGate.isWifiConnected(applicationContext),
-                    wifiOnly = config.wifiOnly,
-                    nasReachable = HomeNetworkProbe.canReach(config.host, config.port),
-                    batteryPercent = BatteryGate.batteryPercent(applicationContext),
-                    charging = BatteryGate.isCharging(applicationContext),
-                    chargingOnly = config.chargingOnly,
-                    batteryFloorPercent = config.batteryFloorPercent,
-                    backupRunning = BackupSessionBus.isRunning.get(),
-                    homeSsidMatched = config.homeSsid
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { HomeNetworkProbe.currentSsid(applicationContext) == it },
-                ),
-            )
+        val scheduleId = inputData.getString(ScheduleWork.KEY_SCHEDULE_ID) ?: ScheduleWork.NOW_ID
+        fun rescheduleNext() {
+            if (scheduleId == ScheduleWork.NOW_ID) return
+            val entry = config.schedules.firstOrNull { it.id == scheduleId } ?: return
+            if (entry.enabled) ScheduleWork.enqueueNext(applicationContext, config, entry)
         }
-        if (decision != ScheduleDecision.RUN) return Result.success()
 
-        return runCatching {
-            setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
-            val items = withContext(Dispatchers.IO) {
-                MediaDiscovery.discover(
-                    context = applicationContext,
-                    enabledSources = config.enabledSourceIds,
-                    customFolders = config.customFolders,
-                    perSourceLimit = config.batchLimit,
-                    whatsappKey = config.whatsappKey,
+        try {
+            val decision = withContext(Dispatchers.IO) {
+                ScheduleDecisionEngine.decide(
+                    ScheduleDecisionInput(
+                        wifiConnected = NetworkGate.isWifiConnected(applicationContext),
+                        wifiOnly = config.wifiOnly,
+                        nasReachable = HomeNetworkProbe.canReach(config.host, config.port),
+                        batteryPercent = BatteryGate.batteryPercent(applicationContext),
+                        charging = BatteryGate.isCharging(applicationContext),
+                        chargingOnly = config.chargingOnly,
+                        batteryFloorPercent = config.batteryFloorPercent,
+                        backupRunning = BackupSessionBus.isRunning.get(),
+                        homeSsidMatched = config.homeSsid
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { HomeNetworkProbe.currentSsid(applicationContext) == it },
+                    ),
                 )
-                    .sortedBy { it.createdAtMs }
-                    .take(config.batchLimit)
             }
-            if (items.isEmpty()) return@runCatching Result.success()
+            if (decision != ScheduleDecision.RUN) return Result.success()
 
-            BackupSessionBus.pendingRequest = BackupJobRequest(
-                smbConfig = config.toSmbConfig(),
-                mode = "copy",
-                deviceFolder = config.deviceFolder,
-                items = items.map { it.toPayload() },
-                destinationType = config.destinationType,
-                s3Config = if (config.destinationType == "s3") config.toS3Config() else null,
-                trigger = if (config.galleryAutoSync) "gallery_sync" else "scheduled",
-                maxRunMinutes = config.maxRunMinutes,
-            )
-            ContextCompat.startForegroundService(
-                applicationContext,
-                android.content.Intent(
+            return runCatching {
+                setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
+                val items = withContext(Dispatchers.IO) {
+                    MediaDiscovery.discover(
+                        context = applicationContext,
+                        enabledSources = config.enabledSourceIds,
+                        customFolders = config.customFolders,
+                        perSourceLimit = config.batchLimit,
+                        whatsappKey = config.whatsappKey,
+                    )
+                        .sortedBy { it.createdAtMs }
+                        .take(config.batchLimit)
+                }
+                if (items.isEmpty()) return@runCatching Result.success()
+
+                BackupSessionBus.pendingRequest = BackupJobRequest(
+                    smbConfig = config.toSmbConfig(),
+                    mode = "copy",
+                    deviceFolder = config.deviceFolder,
+                    items = items.map { it.toPayload() },
+                    destinationType = config.destinationType,
+                    s3Config = if (config.destinationType == "s3") config.toS3Config() else null,
+                    trigger = if (config.galleryAutoSync) "gallery_sync" else "scheduled",
+                    maxRunMinutes = config.maxRunMinutes,
+                )
+                ContextCompat.startForegroundService(
                     applicationContext,
-                    BackupForegroundService::class.java,
-                ).apply { action = BackupForegroundService.ACTION_START },
-            )
-            awaitRunOutcome(config.maxRunMinutes)
-            Result.success()
-        }.getOrElse {
-            ScheduleNotifications.notifyRetry(applicationContext)
-            Result.retry()
+                    android.content.Intent(
+                        applicationContext,
+                        BackupForegroundService::class.java,
+                    ).apply { action = BackupForegroundService.ACTION_START },
+                )
+                awaitRunOutcome(config.maxRunMinutes)
+                Result.success()
+            }.getOrElse {
+                ScheduleNotifications.notifyRetry(applicationContext)
+                Result.retry()
+            }
+        } finally {
+            rescheduleNext()
         }
     }
 

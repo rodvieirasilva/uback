@@ -1,21 +1,24 @@
 package uback.rodvieirasilva.github.io
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-/** Single owner of WorkManager enqueue/cancel/status for the scheduled backup. */
+/** Owns WorkManager scheduling for every configured backup window. */
 object ScheduleWork {
-    const val UNIQUE_NAME = "uback_scheduled_backup"
+    const val TAG = "uback_scheduled_backup"
     const val RUN_NOW_NAME = "uback_scheduled_backup_now"
+    const val KEY_SCHEDULE_ID = "scheduleId"
+    const val KEY_RUN_AT_MS = "runAtMs"
+    const val NOW_ID = "now"
 
     private fun constraints(config: ScheduleConfig): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.UNMETERED)
@@ -23,29 +26,39 @@ object ScheduleWork {
         .apply { if (config.chargingOnly) setRequiresCharging(true) }
         .build()
 
+    /** Cancels pending work and enqueues the next occurrence of every enabled window. */
     fun enqueue(context: Context, config: ScheduleConfig) {
-        val interval = config.intervalMinutes.coerceAtLeast(ScheduleConfig.MIN_INTERVAL_MINUTES)
-        val flex = minOf(15L, interval / 3L).coerceAtLeast(1L)
-        val request = PeriodicWorkRequestBuilder<BackupSchedulerWorker>(
-            interval.toLong(),
-            TimeUnit.MINUTES,
-            flex,
-            TimeUnit.MINUTES,
-        )
-            .setConstraints(constraints(config))
-            .setInitialDelay(5, TimeUnit.MINUTES)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
-            .addTag(UNIQUE_NAME)
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            UNIQUE_NAME,
-            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
-            request,
-        )
+        val manager = WorkManager.getInstance(context)
+        // Never cancel the work that is currently driving a running backup.
+        if (!BackupSessionBus.isRunning.get()) {
+            manager.cancelAllWorkByTag(TAG)
+        }
+        if (!config.enabled) return
+        for (entry in config.schedules.filter { it.enabled }) {
+            enqueueNext(context, config, entry)
+        }
     }
 
     fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NAME)
+        WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
+    }
+
+    fun enqueueNext(context: Context, config: ScheduleConfig, entry: ScheduleEntry) {
+        val now = System.currentTimeMillis()
+        val runAt = nextOccurrence(entry, now)
+        if (runAt <= now) return
+        val request = OneTimeWorkRequestBuilder<BackupSchedulerWorker>()
+            .setConstraints(constraints(config))
+            .setInitialDelay(runAt - now, TimeUnit.MILLISECONDS)
+            .setInputData(
+                workDataOf(
+                    KEY_SCHEDULE_ID to entry.id,
+                    KEY_RUN_AT_MS to runAt,
+                ),
+            )
+            .addTag(TAG)
+            .build()
+        WorkManager.getInstance(context).enqueue(request)
     }
 
     fun runNow(context: Context) {
@@ -55,6 +68,7 @@ object ScheduleWork {
                     .setRequiredNetworkType(NetworkType.UNMETERED)
                     .build(),
             )
+            .setInputData(workDataOf(KEY_SCHEDULE_ID to NOW_ID))
             .addTag(RUN_NOW_NAME)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -64,18 +78,51 @@ object ScheduleWork {
         )
     }
 
+    /** Next epoch millis matching the entry's weekdays + hour:minute, or 0 when invalid. */
+    fun nextOccurrence(
+        entry: ScheduleEntry,
+        nowMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Long {
+        if (entry.days.isEmpty()) return 0L
+        val now = Instant.ofEpochMilli(nowMs).atZone(zone)
+        for (offset in 0..7) {
+            val day = now.toLocalDate().plusDays(offset.toLong())
+            if (day.dayOfWeek.value !in entry.days) continue
+            val candidate = day
+                .atTime(entry.hour, entry.minute)
+                .atZone(zone)
+                .toInstant()
+                .toEpochMilli()
+            if (candidate > nowMs) return candidate
+        }
+        return 0L
+    }
+
     /** Blocking snapshot of the automation state; call from a background dispatcher. */
     fun status(context: Context): Map<String, Any?> {
-        val manager = WorkManager.getInstance(context)
-        val periodic = runCatching { manager.getWorkInfosForUniqueWork(UNIQUE_NAME).get() }.getOrNull()
-        val running = BackupSessionBus.isRunning.get()
-        val info = periodic?.firstOrNull { it.state != WorkInfo.State.CANCELLED }
+        val config = ScheduleConfigStore.load(context)
+        val now = System.currentTimeMillis()
+        val next = config?.schedules
+            ?.filter { it.enabled }
+            ?.map { nextOccurrence(it, now) }
+            ?.filter { it > 0L }
+            ?.minOrNull() ?: 0L
+        val infos = runCatching {
+            WorkManager.getInstance(context).getWorkInfosByTag(TAG).get()
+        }.getOrNull().orEmpty()
+        val waiting = infos.any { it.state == WorkInfo.State.ENQUEUED }
         return mapOf(
-            "enabled" to (info != null && info.state == WorkInfo.State.ENQUEUED),
-            "state" to (info?.state?.name?.lowercase() ?: "idle"),
-            "running" to running,
-            "waitingForConstraints" to (info?.state == WorkInfo.State.ENQUEUED && !running),
-            "nextRunAtMs" to runCatching { info?.nextScheduleTimeMillis }.getOrNull(),
+            "enabled" to (config?.enabled == true && waiting),
+            "state" to when {
+                BackupSessionBus.isRunning.get() -> "running"
+                waiting -> "enqueued"
+                else -> "idle"
+            },
+            "running" to BackupSessionBus.isRunning.get(),
+            "waitingForConstraints" to waiting,
+            "nextRunAtMs" to next,
+            "scheduleCount" to (config?.schedules?.size ?: 0),
         )
     }
 }

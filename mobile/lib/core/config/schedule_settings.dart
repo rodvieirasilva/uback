@@ -1,67 +1,143 @@
+import 'dart:convert';
+
+/// One recurring backup window: selected weekdays at a fixed local time.
+class BackupSchedule {
+  final String id;
+
+  /// `DateTime.monday` (1) .. `DateTime.sunday` (7).
+  final Set<int> weekdays;
+  final int hour;
+  final int minute;
+  final bool enabled;
+
+  const BackupSchedule({
+    required this.id,
+    this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
+    this.hour = 3,
+    this.minute = 0,
+    this.enabled = true,
+  });
+
+  static const List<String> weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  String get timeLabel =>
+      '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+  String get daysLabel {
+    if (weekdays.length == 7) return 'Every day';
+    if (weekdays.isEmpty) return 'No days';
+    final sorted = weekdays.toList()..sort();
+    return sorted.map((d) => weekdayLabels[d - 1]).join(' ');
+  }
+
+  BackupSchedule copyWith({
+    Set<int>? weekdays,
+    int? hour,
+    int? minute,
+    bool? enabled,
+  }) =>
+      BackupSchedule(
+        id: id,
+        weekdays: weekdays ?? this.weekdays,
+        hour: hour ?? this.hour,
+        minute: minute ?? this.minute,
+        enabled: enabled ?? this.enabled,
+      );
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'days': weekdays.toList()..sort(),
+        'hour': hour,
+        'minute': minute,
+        'enabled': enabled,
+      };
+
+  factory BackupSchedule.fromMap(Map<String, dynamic> map) => BackupSchedule(
+        id: (map['id'] ?? '').toString(),
+        weekdays: ((map['days'] as List?) ?? const [])
+            .whereType<num>()
+            .map((e) => e.toInt())
+            .where((d) => d >= 1 && d <= 7)
+            .toSet(),
+        hour: ((map['hour'] as num?)?.toInt() ?? 3).clamp(0, 23),
+        minute: ((map['minute'] as num?)?.toInt() ?? 0).clamp(0, 59),
+        enabled: map['enabled'] != false,
+      );
+
+  static String encodeList(List<BackupSchedule> schedules) =>
+      jsonEncode(schedules.map((e) => e.toMap()).toList());
+
+  static List<BackupSchedule> decodeList(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(BackupSchedule.fromMap)
+          .where((s) => s.id.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+}
+
 /// Persisted automation preferences and the sealed payload handed to Kotlin.
 ///
 /// Kotlin never re-derives the source tree: Dart resolves presets into
 /// `enabledSourceIds` and sends the final destination + device folder.
 class ScheduleSettings {
   final bool enabled;
-  final int intervalMinutes;
   final bool wifiOnly;
   final bool chargingOnly;
   final String homeSsid;
   final bool galleryAutoSync;
-  final String sourcePreset;
-  final String customSelectionId;
   final int batteryFloorPercent;
   final int batchLimit;
   final int maxRunMinutes;
+  final List<BackupSchedule> schedules;
 
   const ScheduleSettings({
     this.enabled = false,
-    this.intervalMinutes = 60,
     this.wifiOnly = true,
     this.chargingOnly = false,
     this.homeSsid = '',
     this.galleryAutoSync = false,
-    this.sourcePreset = 'current',
-    this.customSelectionId = '',
     this.batteryFloorPercent = 20,
     this.batchLimit = 200,
     this.maxRunMinutes = 30,
+    this.schedules = const [BackupSchedule(id: 'default')],
   });
-
-  static const int minIntervalMinutes = 15;
 
   ScheduleSettings copyWith({
     bool? enabled,
-    int? intervalMinutes,
     bool? wifiOnly,
     bool? chargingOnly,
     String? homeSsid,
     bool? galleryAutoSync,
-    String? sourcePreset,
-    String? customSelectionId,
     int? batteryFloorPercent,
     int? batchLimit,
     int? maxRunMinutes,
+    List<BackupSchedule>? schedules,
   }) {
     return ScheduleSettings(
       enabled: enabled ?? this.enabled,
-      intervalMinutes: intervalMinutes ?? this.intervalMinutes,
       wifiOnly: wifiOnly ?? this.wifiOnly,
       chargingOnly: chargingOnly ?? this.chargingOnly,
       homeSsid: homeSsid ?? this.homeSsid,
       galleryAutoSync: galleryAutoSync ?? this.galleryAutoSync,
-      sourcePreset: sourcePreset ?? this.sourcePreset,
-      customSelectionId: customSelectionId ?? this.customSelectionId,
       batteryFloorPercent: batteryFloorPercent ?? this.batteryFloorPercent,
       batchLimit: batchLimit ?? this.batchLimit,
       maxRunMinutes: maxRunMinutes ?? this.maxRunMinutes,
+      schedules: schedules ?? this.schedules,
     );
   }
 
   /// Whether a source selection needs the WhatsApp backup key for delta export.
-  static bool needsWhatsAppKey(Iterable<String> sourceIds) =>
-      sourceIds.any((id) => id.startsWith('whatsapp.') || id.startsWith('whatsapp_business.'));
+  static bool needsWhatsAppKey(Iterable<String> sourceIds) => sourceIds.any(
+        (id) => id.startsWith('whatsapp.') || id.startsWith('whatsapp_business.'),
+      );
 
   /// `uback.schedule.v1` payload (sealed natively; credentials never returned to Dart).
   Map<String, Object?> toNativeConfig({
@@ -74,9 +150,7 @@ class ScheduleSettings {
     final sortedIds = enabledSourceIds.toList()..sort();
     return {
       'enabled': enabled,
-      'intervalMinutes': intervalMinutes < minIntervalMinutes
-          ? minIntervalMinutes
-          : intervalMinutes,
+      'schedules': schedules.map((s) => s.toMap()).toList(),
       'wifiOnly': wifiOnly,
       'chargingOnly': chargingOnly,
       'homeSsid': homeSsid.trim(),
@@ -84,7 +158,6 @@ class ScheduleSettings {
       'maxRunMinutes': maxRunMinutes,
       'batchLimit': batchLimit,
       'galleryAutoSync': galleryAutoSync,
-      'sourcePreset': sourcePreset,
       'enabledSourceIds': sortedIds,
       'destinationType': destination['destinationType'] ?? 'smb_nas',
       'host': destination['host'] ?? '',

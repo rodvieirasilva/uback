@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uback/core/backup/backup_controller.dart';
-import 'package:uback/core/backup/media_source.dart';
 import 'package:uback/core/backup/native_bridge.dart';
 import 'package:uback/core/backup/schedule_coordinator.dart';
 import 'package:uback/core/config/app_config.dart';
@@ -86,30 +85,31 @@ void main() {
     });
   });
 
-  group('ScheduleCoordinator custom preset', () {
-    test('resolves the chosen saved selection', () {
+  group('ScheduleCoordinator source resolution', () {
+    test('gallery mirroring always uses the fixed gallery preset', () {
       final coordinator = ScheduleCoordinator(_ScheduleBridge());
       final settings = CompileTimeDefaults.toSettings().copyWith(
-        savedSelections: [
-          const SourceSelection(
-            id: 'sel.nightly',
-            name: 'Nightly',
-            sourceIds: {'camera.images'},
-          ),
-        ],
-        enabledSourceIds: {'screenshots'},
+        enabledSourceIds: {'documents'},
       );
-
       final ids = coordinator.resolveSourceIds(
-        const ScheduleSettings(
-          galleryAutoSync: true,
-          sourcePreset: GalleryPresets.custom,
-          customSelectionId: 'sel.nightly',
-        ),
+        const ScheduleSettings(galleryAutoSync: true),
         settings,
-        {'camera.images', 'screenshots'},
+        {'camera.images', 'screenshots', 'documents'},
       );
-      expect(ids, {'camera.images'});
+      expect(ids, {'camera.images', 'screenshots'});
+    });
+
+    test('scheduled backups use the current selection', () {
+      final coordinator = ScheduleCoordinator(_ScheduleBridge());
+      final settings = CompileTimeDefaults.toSettings().copyWith(
+        enabledSourceIds: {'documents'},
+      );
+      final ids = coordinator.resolveSourceIds(
+        const ScheduleSettings(),
+        settings,
+        {'camera.images', 'documents'},
+      );
+      expect(ids, {'documents'});
     });
   });
 }

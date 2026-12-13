@@ -96,18 +96,26 @@ abstract final class AppTestKeys {
   // Automation section (scheduled backups & gallery auto-sync)
   static const String automationSectionId = 'automation_section';
   static const String scheduleEnableId = 'schedule_enable_toggle';
-  static const String scheduleIntervalId = 'schedule_interval_dropdown';
+  static const String scheduleAddId = 'schedule_add_btn';
   static const String scheduleWifiOnlyId = 'schedule_wifi_only_toggle';
   static const String scheduleChargingOnlyId = 'schedule_charging_only_toggle';
   static const String scheduleGallerySyncId = 'schedule_gallery_sync_toggle';
   static const String scheduleHomeSsidId = 'schedule_home_ssid_input';
   static const String scheduleBatteryFloorId = 'schedule_battery_floor_slider';
   static const String schedulePresetSummaryId = 'schedule_preset_summary';
-  static const String scheduleCustomSelectionId = 'schedule_custom_selection_dropdown';
   static const String scheduleRunNowId = 'schedule_run_now_btn';
   static const String scheduleStatusId = 'schedule_status_label';
   static const String galleryAutoSyncSectionId = 'gallery_auto_sync_section';
   static const String scheduleSectionId = 'schedule_section';
+  static String scheduleEntryEnabledId(String id) => 'schedule_${id}_enabled';
+  static ValueKey<String> scheduleEntryEnabled(String id) =>
+      ValueKey(scheduleEntryEnabledId(id));
+  static String scheduleDayId(String id, int day) => 'schedule_${id}_day_$day';
+  static ValueKey<String> scheduleDay(String id, int day) => ValueKey(scheduleDayId(id, day));
+  static String scheduleTimeId(String id) => 'schedule_${id}_time';
+  static ValueKey<String> scheduleTime(String id) => ValueKey(scheduleTimeId(id));
+  static String scheduleRemoveId(String id) => 'schedule_${id}_remove';
+  static ValueKey<String> scheduleRemove(String id) => ValueKey(scheduleRemoveId(id));
 
   // Saved source selections
   static const String savedSelectionButtonId = 'saved_selection_btn';
@@ -191,14 +199,13 @@ abstract final class AppTestKeys {
 
   static const ValueKey<String> automationSection = ValueKey(automationSectionId);
   static const ValueKey<String> scheduleEnable = ValueKey(scheduleEnableId);
-  static const ValueKey<String> scheduleInterval = ValueKey(scheduleIntervalId);
+  static const ValueKey<String> scheduleAdd = ValueKey(scheduleAddId);
   static const ValueKey<String> scheduleWifiOnly = ValueKey(scheduleWifiOnlyId);
   static const ValueKey<String> scheduleChargingOnly = ValueKey(scheduleChargingOnlyId);
   static const ValueKey<String> scheduleGallerySync = ValueKey(scheduleGallerySyncId);
   static const ValueKey<String> scheduleHomeSsid = ValueKey(scheduleHomeSsidId);
   static const ValueKey<String> scheduleBatteryFloor = ValueKey(scheduleBatteryFloorId);
   static const ValueKey<String> schedulePresetSummary = ValueKey(schedulePresetSummaryId);
-  static const ValueKey<String> scheduleCustomSelection = ValueKey(scheduleCustomSelectionId);
   static const ValueKey<String> scheduleRunNow = ValueKey(scheduleRunNowId);
   static const ValueKey<String> scheduleStatus = ValueKey(scheduleStatusId);
   static const ValueKey<String> savedSelectionButton = ValueKey(savedSelectionButtonId);
