@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/schedule_settings.dart';
+import '../../core/config/source_selection.dart';
 import '../../core/testing/test_keys.dart';
 import '../../l10n/l10n.dart';
 
@@ -14,6 +15,7 @@ class AutomationSection extends StatelessWidget {
   final ScheduleSettings schedule;
   final ValueChanged<ScheduleSettings> onChanged;
   final TextEditingController homeSsidCtrl;
+  final List<SourceSelection> savedSelections;
   final String statusText;
   final bool runNowBusy;
   final VoidCallback? onRunNow;
@@ -23,6 +25,7 @@ class AutomationSection extends StatelessWidget {
     required this.schedule,
     required this.onChanged,
     required this.homeSsidCtrl,
+    this.savedSelections = const [],
     required this.statusText,
     this.runNowBusy = false,
     this.onRunNow,
@@ -102,6 +105,7 @@ class AutomationSection extends StatelessWidget {
                     _ScheduleEntryCard(
                       index: index,
                       entry: schedule.schedules[index],
+                      savedSelections: savedSelections,
                       onChanged: (updated) {
                         final list = [...schedule.schedules];
                         list[index] = updated;
@@ -202,12 +206,14 @@ class AutomationSection extends StatelessWidget {
 class _ScheduleEntryCard extends StatelessWidget {
   final int index;
   final BackupSchedule entry;
+  final List<SourceSelection> savedSelections;
   final ValueChanged<BackupSchedule> onChanged;
   final VoidCallback? onRemove;
 
   const _ScheduleEntryCard({
     required this.index,
     required this.entry,
+    this.savedSelections = const [],
     required this.onChanged,
     this.onRemove,
   });
@@ -285,6 +291,28 @@ class _ScheduleEntryCard extends StatelessWidget {
                   },
                 ),
             ],
+          ),
+          DropdownButtonFormField<String>(
+            key: AppTestKeys.scheduleSelection(entry.id),
+            initialValue: savedSelections.any((s) => s.id == entry.sourceSelectionId)
+                ? entry.sourceSelectionId
+                : '',
+            isExpanded: true,
+            decoration: InputDecoration(labelText: l10n.scheduleSourcesLabel),
+            items: [
+              DropdownMenuItem(value: '', child: Text(l10n.currentSelection)),
+              for (final selection in savedSelections)
+                DropdownMenuItem(
+                  value: selection.id,
+                  child: Text(
+                    '${selection.name} (${selection.sourceIds.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) =>
+                onChanged(entry.copyWith(sourceSelectionId: value ?? '')),
           ),
         ],
       ),

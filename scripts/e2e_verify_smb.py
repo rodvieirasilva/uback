@@ -174,15 +174,6 @@ def main() -> int:
         remote_path = dest_root / rel_path
         if not remote_path.exists():
             raise SystemExit(f"FAIL: Expected SMB file missing: {remote_path}")
-
-    scheduled_markers = list(dest_root.rglob("sched_custom_marker.jpg"))
-    if not scheduled_markers:
-        raise SystemExit(
-            "FAIL: scheduled run did not back up the custom-folder marker "
-            "(sched_custom_marker.jpg)"
-        )
-    print(f"OK SMB scheduled custom-folder file verified: {scheduled_markers[0].relative_to(dest_root)}")
-
         expected_hash = (seed_dir / f"{name}.sha256").read_text(encoding="utf-8").strip()
         actual_hash = hashlib.sha256(remote_path.read_bytes()).hexdigest()
         if actual_hash != expected_hash:
@@ -191,6 +182,14 @@ def main() -> int:
                 f"expected {expected_hash}, got {actual_hash}"
             )
         print(f"OK SMB verified: {rel_path} (sha256={actual_hash[:16]}...)")
+
+    scheduled_markers = list(dest_root.rglob("sched_custom_marker.jpg"))
+    if not scheduled_markers:
+        raise SystemExit(
+            "FAIL: scheduled run did not back up the custom-folder marker "
+            "(sched_custom_marker.jpg)"
+        )
+    print(f"OK SMB scheduled custom-folder file verified: {scheduled_markers[0].relative_to(dest_root)}")
 
     verify_snapshots(dest_root)
     verify_whatsapp_sqlite_delta(dest_root)

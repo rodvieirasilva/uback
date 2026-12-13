@@ -389,6 +389,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           schedule: _schedule,
           onChanged: (value) => setState(() => _schedule = value),
           homeSsidCtrl: _homeSsidCtrl,
+          savedSelections: ctrl.savedSelections,
           statusText: _scheduleStatus,
           runNowBusy: _scheduleRunBusy,
           onRunNow: _schedule.enabled ? _runScheduleNow : null,

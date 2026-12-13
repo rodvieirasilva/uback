@@ -34,6 +34,8 @@
   },
   "runNow": "Run now",
   "removeSchedule": "Remove schedule",
+  "scheduleSourcesLabel": "Sources",
+  "currentSelection": "Current selection",
   "selections": "Selections",
   "unlockMediaSources": "Unlock media sources",
   "manualSelection": "Manual selection",

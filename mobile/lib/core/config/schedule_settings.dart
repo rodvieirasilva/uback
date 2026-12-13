@@ -10,12 +10,16 @@ class BackupSchedule {
   final int minute;
   final bool enabled;
 
+  /// Saved selection to back up (empty = the current Home selection).
+  final String sourceSelectionId;
+
   const BackupSchedule({
     required this.id,
     this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
     this.hour = 3,
     this.minute = 0,
     this.enabled = true,
+    this.sourceSelectionId = '',
   });
 
   static const List<String> weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -35,6 +39,7 @@ class BackupSchedule {
     int? hour,
     int? minute,
     bool? enabled,
+    String? sourceSelectionId,
   }) =>
       BackupSchedule(
         id: id,
@@ -42,6 +47,7 @@ class BackupSchedule {
         hour: hour ?? this.hour,
         minute: minute ?? this.minute,
         enabled: enabled ?? this.enabled,
+        sourceSelectionId: sourceSelectionId ?? this.sourceSelectionId,
       );
 
   Map<String, Object?> toMap() => {
@@ -50,6 +56,7 @@ class BackupSchedule {
         'hour': hour,
         'minute': minute,
         'enabled': enabled,
+        'sourceSelection': sourceSelectionId,
       };
 
   factory BackupSchedule.fromMap(Map<String, dynamic> map) => BackupSchedule(
@@ -62,6 +69,7 @@ class BackupSchedule {
         hour: ((map['hour'] as num?)?.toInt() ?? 3).clamp(0, 23),
         minute: ((map['minute'] as num?)?.toInt() ?? 0).clamp(0, 59),
         enabled: map['enabled'] != false,
+        sourceSelectionId: (map['sourceSelection'] ?? '').toString(),
       );
 
   static String encodeList(List<BackupSchedule> schedules) =>
@@ -146,11 +154,19 @@ class ScheduleSettings {
     required String deviceFolder,
     required String whatsappKey,
     List<Map<String, dynamic>> customFolders = const [],
+    Map<String, Set<String>> sourcesByScheduleId = const {},
   }) {
     final sortedIds = enabledSourceIds.toList()..sort();
     return {
       'enabled': enabled,
-      'schedules': schedules.map((s) => s.toMap()).toList(),
+      'schedules': schedules.map((schedule) {
+        final map = schedule.toMap();
+        final ids = sourcesByScheduleId[schedule.id];
+        if (ids != null && ids.isNotEmpty) {
+          map['sourceIds'] = ids.toList()..sort();
+        }
+        return map;
+      }).toList(),
       'wifiOnly': wifiOnly,
       'chargingOnly': chargingOnly,
       'homeSsid': homeSsid.trim(),

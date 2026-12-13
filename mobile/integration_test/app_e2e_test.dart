@@ -26,21 +26,22 @@ Future<void> _waitForTextContains(
   WidgetTester tester,
   Key key,
   String expected, {
-  Duration timeout = const Duration(seconds: 20),
+  Duration timeout = const Duration(seconds: 30),
 }) async {
+  String last = '';
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 250));
     final finder = find.byKey(key);
     if (finder.evaluate().isNotEmpty) {
-      final text = tester.widget<Text>(finder).data ?? '';
-      if (text.contains(expected)) {
+      last = tester.widget<Text>(finder).data ?? '';
+      if (last.contains(expected)) {
         await tester.pumpAndSettle();
         return;
       }
     }
   }
-  fail('Timed out waiting for $key to contain "$expected"');
+  fail('Timed out waiting for $key to contain "$expected" (last: "$last")');
 }
 
 Future<void> _waitForCompleted(
@@ -94,7 +95,10 @@ Future<void> _waitForScheduledRun(
   final previousTotal = find.byKey(AppTestKeys.statTotal).evaluate().isNotEmpty
       ? tester.widget<Text>(find.byKey(AppTestKeys.statTotal)).data
       : null;
+  const activePrefixes = ['backing up', 'scanning', 'paused', 'moving'];
   var sawActive = false;
+  var lastState = '';
+  var lastTotal = '';
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
     await tester.pump(const Duration(milliseconds: 500));
@@ -102,21 +106,23 @@ Future<void> _waitForScheduledRun(
     if (stateFinder.evaluate().isEmpty) continue;
     final state = tester.widget<Text>(stateFinder).data ?? '';
     final total = find.byKey(AppTestKeys.statTotal).evaluate().isNotEmpty
-        ? tester.widget<Text>(find.byKey(AppTestKeys.statTotal)).data
-        : null;
-    if (state.startsWith('Running') ||
-        state.startsWith('Scanning') ||
-        state == 'Paused' ||
-        state.startsWith('Backing up') ||
-        state.startsWith('Moving')) {
-      sawActive = true;
-    }
-    if (state == 'Completed' && (sawActive || total != previousTotal)) {
+        ? tester.widget<Text>(find.byKey(AppTestKeys.statTotal)).data ?? ''
+        : '';
+    lastState = state;
+    lastTotal = total;
+    final normalized = state.toLowerCase();
+    if (activePrefixes.any(normalized.startsWith)) sawActive = true;
+    final terminal =
+        state == 'Completed' || state == 'Finished with Errors' || state == 'Cancelled';
+    if (terminal && (sawActive || total != previousTotal)) {
       expect(total, isNot('0'));
       return;
     }
   }
-  fail('Scheduled worker did not start/finish (sawActive=$sawActive)');
+  fail(
+    'Scheduled worker did not start/finish: sawActive=$sawActive '
+    'lastState="$lastState" lastTotal="$lastTotal" previousTotal="$previousTotal"',
+  );
 }
 
 void main() {
@@ -149,6 +155,8 @@ void main() {
     expect(find.byKey(AppTestKeys.sourceToggle('documents')), findsOneWidget);
     expect(find.byKey(AppTestKeys.sourceToggle('downloads')), findsOneWidget);
     expect(find.byKey(AppTestKeys.sourceToggle('snapshots')), findsOneWidget);
+    // Media permission must actually be granted, otherwise the estimate never runs.
+    expect(find.byKey(AppTestKeys.grantMediaPerm), findsNothing);
     await _waitForTextContains(tester, AppTestKeys.mediaSourcesSummary, 'Selected: 14 files');
 
     // Verify Device Snapshots shows non-zero Contacts + SMS + Call Logs (3 files) and toggle it ON

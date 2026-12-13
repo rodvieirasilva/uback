@@ -153,7 +153,13 @@ void main() {
       const schedule = ScheduleSettings(
         enabled: true,
         schedules: [
-          BackupSchedule(id: 'weekday', weekdays: {1, 2, 3, 4, 5}, hour: 23, minute: 15),
+          BackupSchedule(
+            id: 'weekday',
+            weekdays: {1, 2, 3, 4, 5},
+            hour: 23,
+            minute: 15,
+            sourceSelectionId: 'sel.nightly',
+          ),
           BackupSchedule(id: 'weekend', weekdays: {6, 7}, hour: 10, minute: 0, enabled: false),
         ],
         wifiOnly: false,
@@ -175,6 +181,7 @@ void main() {
       expect(loaded.schedule.enabled, isTrue);
       expect(loaded.schedule.schedules.length, 2);
       expect(loaded.schedule.schedules.first.weekdays, {1, 2, 3, 4, 5});
+      expect(loaded.schedule.schedules.first.sourceSelectionId, 'sel.nightly');
       expect(loaded.schedule.schedules.last.enabled, isFalse);
       expect(loaded.schedule.wifiOnly, isFalse);
       expect(loaded.schedule.chargingOnly, isTrue);

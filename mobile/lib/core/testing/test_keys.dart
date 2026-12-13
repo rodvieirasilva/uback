@@ -116,6 +116,8 @@ abstract final class AppTestKeys {
   static ValueKey<String> scheduleTime(String id) => ValueKey(scheduleTimeId(id));
   static String scheduleRemoveId(String id) => 'schedule_${id}_remove';
   static ValueKey<String> scheduleRemove(String id) => ValueKey(scheduleRemoveId(id));
+  static String scheduleSelectionId(String id) => 'schedule_${id}_selection';
+  static ValueKey<String> scheduleSelection(String id) => ValueKey(scheduleSelectionId(id));
 
   // Saved source selections
   static const String savedSelectionButtonId = 'saved_selection_btn';

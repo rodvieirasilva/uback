@@ -248,6 +248,7 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(items)
                     } catch (e: Throwable) {
+                        UbackLog.e("UBack", "discoverMedia failed", e)
                         result.error("DISCOVER_ERROR", e.message, null)
                     }
                 }
@@ -263,6 +264,7 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(stats)
                     } catch (e: Throwable) {
+                        UbackLog.e("UBack", "getSourceStats failed", e)
                         result.error("STATS_ERROR", e.message, null)
                     }
                 }

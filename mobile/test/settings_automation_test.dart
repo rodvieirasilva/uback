@@ -4,6 +4,7 @@ import 'package:uback/core/backup/backup_controller.dart';
 import 'package:uback/core/backup/native_bridge.dart';
 import 'package:uback/core/config/app_config.dart';
 import 'package:uback/core/config/schedule_settings.dart';
+import 'package:uback/core/config/source_selection.dart';
 import 'package:uback/core/testing/test_keys.dart';
 import 'package:uback/ui/widgets/automation_section.dart';
 
@@ -117,6 +118,13 @@ void main() {
               schedule: schedule,
               onChanged: (value) => setState(() => schedule = value),
               homeSsidCtrl: homeSsidCtrl,
+              savedSelections: const [
+                SourceSelection(
+                  id: 'sel.nightly',
+                  name: 'Nightly',
+                  sourceIds: {'camera.images', 'screenshots'},
+                ),
+              ],
               statusText: 'Waiting',
             ),
           ),
@@ -142,6 +150,13 @@ void main() {
       await tester.tap(find.byKey(AppTestKeys.scheduleDay('s1', 2)));
       await tester.pumpAndSettle();
       expect(schedule.schedules.last.weekdays.contains(2), isFalse);
+
+      await tester.ensureVisible(find.byKey(AppTestKeys.scheduleSelection('s1')));
+      await tester.tap(find.byKey(AppTestKeys.scheduleSelection('s1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nightly (2)').last);
+      await tester.pumpAndSettle();
+      expect(schedule.schedules.last.sourceSelectionId, 'sel.nightly');
 
       await tester.ensureVisible(find.byKey(AppTestKeys.scheduleRemove('s1')));
       await tester.tap(find.byKey(AppTestKeys.scheduleRemove('s1')));

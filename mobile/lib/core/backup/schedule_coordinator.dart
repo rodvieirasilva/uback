@@ -43,6 +43,16 @@ class ScheduleCoordinator {
       await scheduleBridge.clearScheduleConfig();
       return;
     }
+    final sourcesByScheduleId = <String, Set<String>>{};
+    for (final entry in schedule.schedules) {
+      if (entry.sourceSelectionId.isEmpty) continue;
+      for (final selection in settings.savedSelections) {
+        if (selection.id == entry.sourceSelectionId) {
+          sourcesByScheduleId[entry.id] =
+              selection.sourceIds.where(availableIds.contains).toSet();
+        }
+      }
+    }
     await scheduleBridge.saveScheduleConfig(
       schedule.toNativeConfig(
         destination: settings.toSmbMap(),
@@ -50,6 +60,7 @@ class ScheduleCoordinator {
         deviceFolder: deviceFolder,
         whatsappKey: settings.whatsappKey,
         customFolders: settings.customFolders.map((f) => f.toMap()).toList(),
+        sourcesByScheduleId: sourcesByScheduleId,
       ),
     );
   }

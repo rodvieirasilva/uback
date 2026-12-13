@@ -38,10 +38,12 @@ class BackupSchedulerWorker(
         }
 
         val scheduleId = inputData.getString(ScheduleWork.KEY_SCHEDULE_ID) ?: ScheduleWork.NOW_ID
+        val scheduleEntry = config.schedules.firstOrNull { it.id == scheduleId }
         fun rescheduleNext() {
             if (scheduleId == ScheduleWork.NOW_ID) return
-            val entry = config.schedules.firstOrNull { it.id == scheduleId } ?: return
-            if (entry.enabled) ScheduleWork.enqueueNext(applicationContext, config, entry)
+            if (scheduleEntry != null && scheduleEntry.enabled) {
+                ScheduleWork.enqueueNext(applicationContext, config, scheduleEntry)
+            }
         }
 
         try {
@@ -67,9 +69,12 @@ class BackupSchedulerWorker(
             return runCatching {
                 setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
                 val items = withContext(Dispatchers.IO) {
+                    val enabledSources = scheduleEntry?.sourceIds
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: config.enabledSourceIds
                     MediaDiscovery.discover(
                         context = applicationContext,
-                        enabledSources = config.enabledSourceIds,
+                        enabledSources = enabledSources,
                         customFolders = config.customFolders,
                         perSourceLimit = config.batchLimit,
                         whatsappKey = config.whatsappKey,

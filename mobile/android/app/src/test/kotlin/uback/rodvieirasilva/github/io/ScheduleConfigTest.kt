@@ -11,7 +11,13 @@ class ScheduleConfigTest {
         val config = ScheduleConfig(
             enabled = true,
             schedules = listOf(
-                ScheduleEntry(id = "weekday", days = setOf(1, 3), hour = 22, minute = 30),
+                ScheduleEntry(
+                    id = "weekday",
+                    days = setOf(1, 3),
+                    hour = 22,
+                    minute = 30,
+                    sourceIds = setOf("camera.images", "screenshots"),
+                ),
             ),
             wifiOnly = false,
             chargingOnly = true,
