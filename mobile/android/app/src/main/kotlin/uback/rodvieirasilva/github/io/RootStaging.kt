@@ -48,6 +48,15 @@ object RootStaging {
     /** Quotes a path for the root shell (single quotes with `'\''` escaping). */
     fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
+    /**
+     * Snapshot layout for root-backed sources: one timestamped folder per run
+     * (never the media YYYY/MM layout), keeping every run until the user prunes.
+     */
+    fun snapshotDir(remoteSubpath: String, stamp: String, relativeDir: String = ""): String =
+        listOf(remoteSubpath.trim('/'), stamp, relativeDir.trim('/'))
+            .filter { it.isNotEmpty() }
+            .joinToString("/")
+
     private fun extract(source: String, target: File, log: File): Boolean = runCatching {
         val rootTar = ProcessBuilder("su", "-c", "tar -cf - -C ${shellQuote(source)} .")
             .redirectError(ProcessBuilder.Redirect.appendTo(log))

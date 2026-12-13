@@ -74,13 +74,19 @@ object BackupRunners {
                 return
             }
             val localDate = Instant.ofEpochMilli(item.createdAtMs).atZone(zone).toLocalDate()
-            val relPath = listOf(
-                request.deviceFolder,
-                item.sourceFolder,
-                "%04d".format(localDate.year),
-                "%02d".format(localDate.monthValue),
-                item.fileName,
-            ).filter { it.isNotBlank() }.joinToString("/")
+            val relPath = if (!item.remoteDirRel.isNullOrBlank()) {
+                listOf(request.deviceFolder, item.remoteDirRel, item.fileName)
+                    .filter { it.isNotBlank() }
+                    .joinToString("/")
+            } else {
+                listOf(
+                    request.deviceFolder,
+                    item.sourceFolder,
+                    "%04d".format(localDate.year),
+                    "%02d".format(localDate.monthValue),
+                    item.fileName,
+                ).filter { it.isNotBlank() }.joinToString("/")
+            }
             try {
                 cb.onResetFileTimer(item.sizeBytes)
                 cb.onItemProgress(item.fileName, "uploading", 0L)

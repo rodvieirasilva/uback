@@ -379,6 +379,7 @@ class MainActivity : FlutterActivity() {
                         isReadOnly = (m["isReadOnly"] as? Boolean) ?: false,
                         deltaScope = m["deltaScope"] as? String,
                         deltaMaxRowId = (m["deltaMaxRowId"] as? Number)?.toLong() ?: 0L,
+                        remoteDirRel = m["remoteDirRel"] as? String,
                     )
                 }
 

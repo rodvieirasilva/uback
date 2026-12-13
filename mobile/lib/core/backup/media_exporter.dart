@@ -27,6 +27,10 @@ class BackupItem {
   final String? deltaScope;
   final int deltaMaxRowId;
 
+  /// Explicit remote directory (relative to the device folder) for timestamped
+  /// snapshot layouts; null keeps the usual media YYYY/MM layout.
+  final String? remoteDirRel;
+
   const BackupItem({
     required this.id,
     this.contentUri,
@@ -41,6 +45,7 @@ class BackupItem {
     this.isReadOnly = false,
     this.deltaScope,
     this.deltaMaxRowId = 0,
+    this.remoteDirRel,
   }) : sourceId = sourceId ?? sourceFolder;
 
   factory BackupItem.fromMap(Map<Object?, Object?> map) {
@@ -60,6 +65,7 @@ class BackupItem {
       isReadOnly: (map['isReadOnly'] as bool?) ?? false,
       deltaScope: map['deltaScope'] as String?,
       deltaMaxRowId: (map['deltaMaxRowId'] as num?)?.toInt() ?? 0,
+      remoteDirRel: map['remoteDirRel'] as String?,
     );
   }
 
@@ -77,6 +83,7 @@ class BackupItem {
         'isReadOnly': isReadOnly,
         'deltaScope': deltaScope,
         'deltaMaxRowId': deltaMaxRowId,
+        'remoteDirRel': remoteDirRel,
       };
 }
 

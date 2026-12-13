@@ -41,6 +41,7 @@ data class BackupItemPayload(
     val isReadOnly: Boolean = false,
     val deltaScope: String? = null,
     val deltaMaxRowId: Long = 0L,
+    val remoteDirRel: String? = null,
 )
 
 data class BackupJobRequest(
@@ -614,13 +615,21 @@ class BackupForegroundService : Service() {
                 val localDate = Instant.ofEpochMilli(item.createdAtMs).atZone(zone).toLocalDate()
                 val yyyy = "%04d".format(localDate.year)
                 val mm = "%02d".format(localDate.monthValue)
-                val remoteDirRel = listOf(
-                    request.smbConfig.basePath,
-                    request.deviceFolder,
-                    item.sourceFolder,
-                    yyyy,
-                    mm,
-                ).filter { it.isNotBlank() }.joinToString("/")
+                // Root-backed snapshots carry an explicit timestamped folder and never
+                // use the media YYYY/MM layout.
+                val remoteDirRel = if (!item.remoteDirRel.isNullOrBlank()) {
+                    listOf(request.smbConfig.basePath, request.deviceFolder, item.remoteDirRel)
+                        .filter { it.isNotBlank() }
+                        .joinToString("/")
+                } else {
+                    listOf(
+                        request.smbConfig.basePath,
+                        request.deviceFolder,
+                        item.sourceFolder,
+                        yyyy,
+                        mm,
+                    ).filter { it.isNotBlank() }.joinToString("/")
+                }
 
                 try {
                     resetFileTimer(item.sizeBytes)

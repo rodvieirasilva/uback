@@ -24,6 +24,8 @@ data class DiscoveredMediaItem(
     val isReadOnly: Boolean = false,
     val deltaScope: String? = null,
     val deltaMaxRowId: Long = 0L,
+    /** Explicit remote directory (relative to the device folder); null = media YYYY/MM layout. */
+    val remoteDirRel: String? = null,
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id,
@@ -39,6 +41,7 @@ data class DiscoveredMediaItem(
         "isReadOnly" to isReadOnly,
         "deltaScope" to deltaScope,
         "deltaMaxRowId" to deltaMaxRowId,
+        "remoteDirRel" to remoteDirRel,
     )
 }
 
@@ -107,12 +110,15 @@ object MediaDiscovery {
         )
 
         // Direct filesystem scan for .nomedia directories, Documents, Downloads, RAW, Telegram, Custom folders.
+        val runStamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
+            .format(java.time.LocalDateTime.now())
         scanDirectRoots(
             enabledSources = enabledSources,
             customFolders = scanFolders,
             seenPaths = seenPaths,
             out = collected,
             stagedRoots = staging.stagedRoots,
+            runStamp = runStamp,
         )
 
         // Read-only device snapshot exports (Contacts / SMS / Call Logs) if enabled.
@@ -281,6 +287,7 @@ object MediaDiscovery {
         seenPaths: HashSet<String>,
         out: MutableList<DiscoveredMediaItem>,
         stagedRoots: List<String> = emptyList(),
+        runStamp: String = "",
     ) {
         for (root in MediaSourceClassifier.directScanRoots(customFolders)) {
             val includeHidden = customFolders
@@ -297,6 +304,20 @@ object MediaDiscovery {
                 if (!seenPaths.add(key)) return@walkFiles
 
                 val createdAtMs = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
+                val stagedRoot = stagedRoots.firstOrNull {
+                    file.absolutePath.startsWith("$it${File.separator}")
+                }
+                val remoteDirRel = stagedRoot?.let { root ->
+                    val parent = file.parentFile?.absolutePath.orEmpty()
+                    val relativeDir = when {
+                        parent == root -> ""
+                        parent.startsWith("$root${File.separator}") ->
+                            parent.removePrefix("$root${File.separator}")
+                                .replace(File.separatorChar, '/')
+                        else -> ""
+                    }
+                    RootStaging.snapshotDir(classified.remoteSubpath, runStamp, relativeDir)
+                }
                 out.add(
                     DiscoveredMediaItem(
                         id = "fs_${key.hashCode()}",
@@ -310,9 +331,8 @@ object MediaDiscovery {
                         mimeType = MediaSourceClassifier.mimeTypeFor(file.name, kind),
                         isReadOnly = classified.sourceId in MediaSourceClassifier.READ_ONLY_SOURCE_IDS,
                         // Staged root copies are temp files: delete after verified upload.
-                        isSnapshot = stagedRoots.any {
-                            file.absolutePath.startsWith("$it${File.separator}")
-                        },
+                        isSnapshot = stagedRoot != null,
+                        remoteDirRel = remoteDirRel,
                     ),
                 )
             }
