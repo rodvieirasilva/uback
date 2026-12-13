@@ -4,7 +4,6 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.os.Environment
-import android.util.Log
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -44,7 +43,7 @@ object WhatsAppDeltaState {
         val current = p.getLong(key, 0L)
         if (maxRowId > current) {
             p.edit().putLong(key, maxRowId).apply()
-            Log.i(TAG, "Committed WhatsApp delta watermark for $scope -> _id=$maxRowId")
+            UbackLog.i(TAG, "Committed WhatsApp delta watermark for $scope -> _id=$maxRowId")
         }
     }
 
@@ -63,10 +62,10 @@ object WhatsAppDeltaState {
         val key = tableKey(scope, table)
         if (!p.contains(key)) {
             p.edit().putLong(key, value).apply()
-            Log.i(TAG, "Committed WhatsApp delta cursor $scope/$table -> $value")
+            UbackLog.i(TAG, "Committed WhatsApp delta cursor $scope/$table -> $value")
         } else if (value > p.getLong(key, 0L)) {
             p.edit().putLong(key, value).apply()
-            Log.i(TAG, "Advanced WhatsApp delta cursor $scope/$table -> $value")
+            UbackLog.i(TAG, "Advanced WhatsApp delta cursor $scope/$table -> $value")
         }
     }
 
@@ -108,7 +107,7 @@ object WhatsAppDeltaState {
                     db.close()
                 }
             }.onFailure {
-                Log.w(TAG, "Could not commit WhatsApp delta cursors from ${deltaFile.name}: ${it.message}")
+                UbackLog.w(TAG, "Could not commit WhatsApp delta cursors from ${deltaFile.name}: ${it.message}")
             }
         }
         commitWatermark(context, scope, legacyTo)
@@ -217,7 +216,7 @@ object WhatsAppDeltaExporter {
         for (spec in SCOPES) {
             if (spec.sourceId !in enabledSources) continue
             runCatching { exportScopeDelta(context, spec, normKey) }
-                .onFailure { Log.w(TAG, "WhatsApp delta export failed for ${spec.scope}: ${it.message}") }
+                .onFailure { UbackLog.w(TAG, "WhatsApp delta export failed for ${spec.scope}: ${it.message}") }
                 .getOrNull()?.let { out.add(it) }
         }
         return out
@@ -276,13 +275,13 @@ object WhatsAppDeltaExporter {
         try {
             val tables = listUserTables(srcDb)
             if (tables.isEmpty()) {
-                Log.w(TAG, "No tables found in ${cryptFile.name}")
+                UbackLog.w(TAG, "No tables found in ${cryptFile.name}")
                 return null
             }
 
             val plans = tables.mapNotNull { planTable(context, spec, srcDb, it) }
             if (plans.isEmpty()) {
-                Log.i(TAG, "WhatsApp delta (${spec.scope}): no new rows in any table (skipped)")
+                UbackLog.i(TAG, "WhatsApp delta (${spec.scope}): no new rows in any table (skipped)")
                 return null
             }
 
@@ -380,7 +379,7 @@ object WhatsAppDeltaExporter {
             }
 
             if (!deltaFile.exists() || deltaFile.length() <= 0L) return null
-            Log.i(
+            UbackLog.i(
                 TAG,
                 "Exported WhatsApp SQLite delta (${spec.scope}): ${deltaFile.name} " +
                     "(${plans.size} tables, $newCount new messages, _id $minRowId..$maxRowId, ${deltaFile.length()} bytes)",

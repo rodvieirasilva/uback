@@ -105,6 +105,51 @@ void main() {
       expect(find.text('Gallery · incremental mirror'), findsOneWidget);
     });
 
+    testWidgets('schedule list adds, edits weekdays and removes entries', (tester) async {
+      var schedule = const ScheduleSettings(enabled: true);
+      final homeSsidCtrl = TextEditingController();
+      addTearDown(homeSsidCtrl.dispose);
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) => host(
+            AutomationSection(
+              schedule: schedule,
+              onChanged: (value) => setState(() => schedule = value),
+              homeSsidCtrl: homeSsidCtrl,
+              statusText: 'Waiting',
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(AppTestKeys.scheduleDay('default', 1)), findsOneWidget);
+      // The last remaining schedule cannot be removed.
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(AppTestKeys.scheduleRemove('default')))
+            .onPressed,
+        isNull,
+      );
+
+      await tester.ensureVisible(find.byKey(AppTestKeys.scheduleAdd));
+      await tester.tap(find.byKey(AppTestKeys.scheduleAdd));
+      await tester.pumpAndSettle();
+      expect(schedule.schedules.length, 2);
+      expect(schedule.schedules.last.id, 's1');
+
+      await tester.ensureVisible(find.byKey(AppTestKeys.scheduleDay('s1', 2)));
+      await tester.tap(find.byKey(AppTestKeys.scheduleDay('s1', 2)));
+      await tester.pumpAndSettle();
+      expect(schedule.schedules.last.weekdays.contains(2), isFalse);
+
+      await tester.ensureVisible(find.byKey(AppTestKeys.scheduleRemove('s1')));
+      await tester.tap(find.byKey(AppTestKeys.scheduleRemove('s1')));
+      await tester.pumpAndSettle();
+      expect(schedule.schedules.length, 1);
+      expect(schedule.schedules.single.id, 'default');
+    });
+
     testWidgets('run now invokes the callback', (tester) async {
       var ran = false;
       final homeSsidCtrl = TextEditingController();

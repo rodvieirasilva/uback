@@ -1,0 +1,68 @@
+{
+  "@@locale": "en",
+  "appTitle": "UBack",
+  "automationTitle": "AUTOMATION",
+  "galleryAutoSyncTitle": "Gallery auto-sync",
+  "galleryAutoSyncSubtitle": "Google Photos style: mirrors new camera photos, videos, RAW and screenshots in the background. Already verified files are skipped.",
+  "galleryMirrorToggle": "Mirror gallery automatically",
+  "galleryMirrorOn": "Gallery · incremental mirror",
+  "galleryMirrorOff": "Off · nothing is mirrored automatically",
+  "scheduledBackupsTitle": "Scheduled backups",
+  "scheduledBackupsSubtitle": "WhatsApp style: recurring full backups. Pick the weekdays and the exact time for each schedule.",
+  "scheduleEnable": "Enable scheduled backups",
+  "scheduleAdd": "Add schedule",
+  "scheduleEntryTitle": "Schedule {number}",
+  "@scheduleEntryTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "weekdayShort": "M",
+  "wifiOnly": "Wi-Fi only",
+  "chargingOnly": "Charging only",
+  "homeSsidLabel": "Home Wi-Fi SSID (optional)",
+  "homeSsidHelper": "Only runs on this network. Reading the SSID asks for location permission on save; NAS reachability is always checked.",
+  "batteryFloor": "Battery floor: {percent}%",
+  "@batteryFloor": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "runNow": "Run now",
+  "removeSchedule": "Remove schedule",
+  "selections": "Selections",
+  "unlockMediaSources": "Unlock media sources",
+  "manualSelection": "Manual selection",
+  "manualSelectionSubtitle": "Edit media sources freely",
+  "savedSelectionSourceCount": "{count} sources",
+  "@savedSelectionSourceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteSelection": "Delete selection",
+  "noSavedSelections": "No saved selections yet",
+  "saveSelectionHint": "Use \"Save selection\" below the Start button.",
+  "saveSelectionTitle": "Save selection",
+  "selectionNameLabel": "Selection name",
+  "selectionNameHint": "Nightly",
+  "cancel": "Cancel",
+  "save": "Save",
+  "savedSelectionSnack": "Saved selection \"{name}\"",
+  "@savedSelectionSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "saveSelection": "Save selection",
+  "updateSelection": "Update selection",
+  "savedSelectionActive": "Saved selection active · media sources are read-only"
+}

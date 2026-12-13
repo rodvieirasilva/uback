@@ -239,7 +239,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                 val targetPath = joinSmbPath(normDir, targetName.fileName)
                 if (targetName.alreadyVerified) {
                     val verifiedSha = requireNotNull(cachedLocalSha256)
-                    android.util.Log.i(
+                    UbackLog.i(
                         "UBack",
                         "Skipped $fileName — SHA-256 already matched remote ${targetName.fileName} (0 bytes copied)",
                     )
@@ -272,12 +272,12 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                     onFileBytesProgress("uploading", resumeOffset, localSize)
                     if (resumeOffset > 0L) {
                         onBytesProgress(resumeOffset)
-                        android.util.Log.i(
+                        UbackLog.i(
                             "UBack",
                             "Resuming $fileName -> $tempPath from byte $resumeOffset / $localSize (buffer=${dynamicBufSize / 1024}KB)",
                         )
                     } else {
-                        android.util.Log.i(
+                        UbackLog.i(
                             "UBack",
                             "Uploading $fileName -> $tempPath ($localSize bytes, single-pass=${cachedLocalSha256 == null}, buffer=${dynamicBufSize / 1024}KB)",
                         )
@@ -298,7 +298,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                     localSha256 = cachedLocalSha256 ?: streamedSha.also { cachedLocalSha256 = it }
                 } else {
                     onBytesProgress(localSize)
-                    android.util.Log.i(
+                    UbackLog.i(
                         "UBack",
                         "Found complete partial $tempPath ($localSize bytes); proceeding directly to SHA-256 verification",
                     )
@@ -316,7 +316,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                 waitIfPaused()
                 onStage("verifying")
                 onFileBytesProgress("verifying", 0L, localSize)
-                android.util.Log.i("UBack", "Checking remote size for $tempPath")
+                UbackLog.i("UBack", "Checking remote size for $tempPath")
                 val remoteTempSize = getRemoteFileSize(share, tempPath)
                 if (remoteTempSize != localSize) {
                     runCatching { share.rm(tempPath) }
@@ -325,7 +325,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                     )
                 }
 
-                android.util.Log.i(
+                UbackLog.i(
                     "UBack",
                     "Reading back SHA-256 for $tempPath ($remoteTempSize bytes, buffer=${dynamicBufSize / 1024}KB)",
                 )
@@ -346,7 +346,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                 }
 
                 // Step 5: Atomic commit (rename .uback.tmp -> final target)
-                android.util.Log.i("UBack", "Renaming $tempPath -> $targetPath")
+                UbackLog.i("UBack", "Renaming $tempPath -> $targetPath")
                 renameRemoteFile(share, tempPath, targetPath)
 
                 // Best-effort timestamp preservation
@@ -367,7 +367,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                 }
 
                 recordVerifiedRemoteFile(normDir, targetName.fileName, localSize, localSha256)
-                android.util.Log.i("UBack", "Verified & committed $targetPath (sha256=${localSha256.take(12)}...)")
+                UbackLog.i("UBack", "Verified & committed $targetPath (sha256=${localSha256.take(12)}...)")
                 return TransferResult(
                     outcome = TransferOutcome.TRANSFERRED_VERIFIED,
                     remotePath = targetPath.replace('\\', '/'),
@@ -377,7 +377,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
             } catch (e: InterruptedException) {
                 throw e
             } catch (e: Throwable) {
-                android.util.Log.w("UBack", "Attempt $attempt/$maxAttempts failed for $fileName", e)
+                UbackLog.w("UBack", "Attempt $attempt/$maxAttempts failed for $fileName", e)
                 lastError = e
                 // Invalidate cached directory listing for normDir on error so retry re-queries fresh state
                 dirCache.remove(normDir)

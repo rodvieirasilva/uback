@@ -227,9 +227,9 @@ class BackupForegroundService : Service() {
         }
         BackupSessionBus.pendingRequest = null
 
-        ensureNotificationChannel()
+        BackupNotifications.ensureChannel(this)
         val modeVerb = if (request.mode == "crop") "Moving" else "Backing up"
-        val initialNotification = buildProgressNotification(
+        val initialNotification = BackupNotifications.progress(this, 
             title = "UBack • $modeVerb media (0%)",
             summary = "Preparing ${request.items.size} files...",
             detail = "Connecting to SMB server",
@@ -238,12 +238,12 @@ class BackupForegroundService : Service() {
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
-                NOTIFICATION_ID,
+                BackupNotifications.NOTIFICATION_ID,
                 initialNotification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } else {
-            startForeground(NOTIFICATION_ID, initialNotification)
+            startForeground(BackupNotifications.NOTIFICATION_ID, initialNotification)
         }
 
         acquireLocks()
@@ -434,7 +434,7 @@ class BackupForegroundService : Service() {
                 if (state != lastNotifState || now - lastNotifUpdateMs >= 400L) {
                     lastNotifState = state
                     lastNotifUpdateMs = now
-                    updateProgressNotification(
+                    BackupNotifications.updateProgress(this, 
                         title = if (state == "paused") "UBack • Backup paused ($pct%)" else "UBack • $modeVerb media ($pct%)",
                         summary = summary,
                         detail = detail,
@@ -444,7 +444,7 @@ class BackupForegroundService : Service() {
                     )
                 }
             } else if (state == "completed" || state == "cancelled" || state == "error") {
-                postCompletionNotification(
+                BackupNotifications.completion(this, 
                     state = state,
                     transferred = transferred,
                     skipped = skipped,
@@ -538,7 +538,7 @@ class BackupForegroundService : Service() {
                 )
                 val idleMs = SystemClock.elapsedRealtime() - smbClient.lastActivityAtMs.get()
                 if (idleMs > 35_000L && latestStage in setOf("connecting", "uploading", "verifying", "retrying")) {
-                    android.util.Log.w(
+                    UbackLog.w(
                         "UBack",
                         "SMB socket stalled for ${idleMs}ms during $latestStage ($latestFile); forcing socket reset",
                     )
@@ -558,7 +558,7 @@ class BackupForegroundService : Service() {
                     break
                 } catch (e: Throwable) {
                     lastConnectErr = e
-                    android.util.Log.w("UBack", "SMB initial connect attempt $attempt/3 failed: ${e.message}")
+                    UbackLog.w("UBack", "SMB initial connect attempt $attempt/3 failed: ${e.message}")
                     if (attempt < 3) Thread.sleep(600L * attempt)
                 }
             }
@@ -733,7 +733,7 @@ class BackupForegroundService : Service() {
                     return
                 } catch (e: Throwable) {
                     // Keep snapshot temp file on failure so "Retry Errors" can re-upload it.
-                    android.util.Log.e("UBack", "Backup failed for ${item.fileName}", e)
+                    UbackLog.e("UBack", "Backup failed for ${item.fileName}", e)
                     failed++
                     errors.add(
                         mapOf(
@@ -760,7 +760,7 @@ class BackupForegroundService : Service() {
             )
             emitProgress(state = "completed", stage = finalRunStatus, currentFile = "")
         } catch (e: Throwable) {
-            android.util.Log.e("UBack", "Fatal SMB backup session error", e)
+            UbackLog.e("UBack", "Fatal SMB backup session error", e)
             finalRunStatus = "error"
             errors.add(
                 mapOf(
@@ -784,129 +784,6 @@ class BackupForegroundService : Service() {
             }
             runCatching { smbClient.close() }
         }
-    }
-
-    private fun ensureNotificationChannel() {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val existing = manager.getNotificationChannel(CHANNEL_ID)
-        if (existing == null) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "UBack Backup Progress",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Shows verified SMB backup progress"
-            }
-            manager.createNotificationChannel(channel)
-        }
-    }
-
-    private fun openAppPendingIntent(): PendingIntent {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        return PendingIntent.getActivity(
-            this,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun pauseResumePendingIntent(isPaused: Boolean): PendingIntent {
-        val intent = Intent(this, BackupForegroundService::class.java).apply {
-            action = if (isPaused) ACTION_RESUME else ACTION_PAUSE
-        }
-        return PendingIntent.getService(
-            this,
-            if (isPaused) 3 else 2,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun stopActionPendingIntent(): PendingIntent {
-        val intent = Intent(this, BackupForegroundService::class.java).apply {
-            action = ACTION_STOP
-        }
-        return PendingIntent.getService(
-            this,
-            1,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun buildProgressNotification(
-        title: String,
-        summary: String,
-        detail: String,
-        permille: Int,
-        indeterminate: Boolean,
-        isPaused: Boolean = false,
-    ): Notification {
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(summary)
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$summary\n$detail"))
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setContentIntent(openAppPendingIntent())
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setProgress(1000, permille, indeterminate)
-            .addAction(
-                if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
-                if (isPaused) "Resume" else "Pause",
-                pauseResumePendingIntent(isPaused),
-            )
-            .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                "Stop",
-                stopActionPendingIntent(),
-            )
-            .build()
-    }
-
-    private fun updateProgressNotification(
-        title: String,
-        summary: String,
-        detail: String,
-        permille: Int,
-        indeterminate: Boolean,
-        isPaused: Boolean = false,
-    ) {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(
-            NOTIFICATION_ID,
-            buildProgressNotification(title, summary, detail, permille, indeterminate, isPaused),
-        )
-    }
-
-    private fun postCompletionNotification(
-        state: String,
-        transferred: Int,
-        skipped: Int,
-        failed: Int,
-    ) {
-        val title = when (state) {
-            "completed" -> if (failed == 0) "UBack • Backup complete" else "UBack • Completed with errors"
-            "cancelled" -> "UBack • Backup stopped"
-            else -> "UBack • Backup error"
-        }
-        val body = "Transferred: $transferred • Skipped: $skipped • Failed: $failed"
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentIntent(openAppPendingIntent())
-            .setAutoCancel(true)
-            .setOngoing(false)
-            .build()
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(COMPLETION_NOTIFICATION_ID, notification)
     }
 
     private fun formatBytes(bytes: Long): String {
@@ -974,8 +851,5 @@ class BackupForegroundService : Service() {
         const val ACTION_PAUSE = "uback.rodvieirasilva.github.io.ACTION_PAUSE"
         const val ACTION_RESUME = "uback.rodvieirasilva.github.io.ACTION_RESUME"
         const val ACTION_STOP = "uback.rodvieirasilva.github.io.ACTION_STOP"
-        private const val CHANNEL_ID = "uback_backup_channel"
-        private const val NOTIFICATION_ID = 4201
-        private const val COMPLETION_NOTIFICATION_ID = 4202
     }
 }

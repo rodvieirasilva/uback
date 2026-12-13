@@ -2,7 +2,6 @@ package uback.rodvieirasilva.github.io
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
 import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
 import java.io.File
@@ -45,7 +44,7 @@ object TelegramDeltaExporter {
         if (version < CURRENT_SCHEMA_VERSION) {
             // Reset legacy partial v1 watermarks once so full-history v2 backfill runs cleanly.
             prefs.edit().clear().putInt(KEY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION).apply()
-            Log.i(TAG, "Telegram delta: upgraded state schema $version -> $CURRENT_SCHEMA_VERSION (full backfill enabled)")
+            UbackLog.i(TAG, "Telegram delta: upgraded state schema $version -> $CURRENT_SCHEMA_VERSION (full backfill enabled)")
         }
     }
 
@@ -110,13 +109,13 @@ object TelegramDeltaExporter {
         TelegramClientManager.ensureInitializedFromPrefs(context)
         val state = TelegramClientManager.getAuthState()["state"] as? String
         if (state != "ready") {
-            Log.i(TAG, "Telegram delta: not authenticated (state=$state, skipped)")
+            UbackLog.i(TAG, "Telegram delta: not authenticated (state=$state, skipped)")
             return emptyList()
         }
 
         val chatPairs = loadAllChatIds(fetchMoreFromServer = true)
         if (chatPairs.isEmpty()) {
-            Log.i(TAG, "Telegram delta: 0 chats returned (skipped)")
+            UbackLog.i(TAG, "Telegram delta: 0 chats returned (skipped)")
             return emptyList()
         }
 
@@ -150,7 +149,7 @@ object TelegramDeltaExporter {
 
         for ((idx, pair) in loadedChats.withIndex()) {
             if (exportedMessages.isNotEmpty() && System.currentTimeMillis() - runStartMs >= MAX_RUN_DURATION_MS) {
-                Log.i(TAG, "Telegram delta: reached 45s batch budget at chat $idx/${loadedChats.size}; remaining chats will continue next run")
+                UbackLog.i(TAG, "Telegram delta: reached 45s batch budget at chat $idx/${loadedChats.size}; remaining chats will continue next run")
                 break
             }
             val (chat, isArchived) = pair
@@ -270,15 +269,15 @@ object TelegramDeltaExporter {
             if (newWm != wm || newBf != existingBf) {
                 cursorUpdates[chatId] = newWm to newBf
             }
-            Log.i(TAG, "Telegram delta: chat ${idx + 1}/${loadedChats.size} '${chat.title}' -> $chatMsgCount msgs (wm=$newWm, bf=$newBf)")
+            UbackLog.i(TAG, "Telegram delta: chat ${idx + 1}/${loadedChats.size} '${chat.title}' -> $chatMsgCount msgs (wm=$newWm, bf=$newBf)")
             if (consecutiveTimeouts >= 3) {
-                Log.w(TAG, "Telegram delta: pausing batch after 3 consecutive TDLib timeouts")
+                UbackLog.w(TAG, "Telegram delta: pausing batch after 3 consecutive TDLib timeouts")
                 break
             }
         }
 
         if (exportedMessages.isEmpty()) {
-            Log.i(TAG, "Telegram delta: 0 new messages across ${loadedChats.size} pending chats (skipped)")
+            UbackLog.i(TAG, "Telegram delta: 0 new messages across ${loadedChats.size} pending chats (skipped)")
             return emptyList()
         }
 
@@ -317,7 +316,7 @@ object TelegramDeltaExporter {
 
         val itemId = "telegram_delta_$stamp"
         pendingCursors[itemId] = cursorUpdates
-        Log.i(
+        UbackLog.i(
             TAG,
             "Telegram delta: exported ${exportedMessages.size} messages, ${exportedChats.size} chats, " +
                 "${exportedUsers.size} users -> ${outFile.name} (${outFile.length()} bytes)",
@@ -350,7 +349,7 @@ object TelegramDeltaExporter {
             editor.putLong("$KEY_BACKFILL_PREFIX$chatId", bf)
         }
         editor.apply()
-        Log.i(TAG, "Telegram delta: committed cursors for ${updates.size} chats ($itemId)")
+        UbackLog.i(TAG, "Telegram delta: committed cursors for ${updates.size} chats ($itemId)")
     }
 
     private fun writeDeltaDatabase(

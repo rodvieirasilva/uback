@@ -1,7 +1,6 @@
 package uback.rodvieirasilva.github.io
 
 import android.content.Context
-import android.util.Log
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -126,7 +125,7 @@ object BackupRunners {
         if (smallItems.size < 2) return request.items
 
         val workerCount = request.smbParallelWorkers.coerceIn(2, 4)
-        Log.i(TAG, "SMB parallel small-file workers active: ${smallItems.size} small files across $workerCount workers")
+        UbackLog.i(TAG, "SMB parallel small-file workers active: ${smallItems.size} small files across $workerCount workers")
         val queue = ConcurrentLinkedQueue(smallItems)
         val counterLock = Any()
         val pool = Executors.newFixedThreadPool(workerCount)

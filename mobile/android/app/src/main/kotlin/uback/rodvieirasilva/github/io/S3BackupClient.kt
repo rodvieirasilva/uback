@@ -1,6 +1,5 @@
 package uback.rodvieirasilva.github.io
 
-import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
@@ -138,7 +137,7 @@ object S3BackupClient {
         val remoteLen = headConn.contentLengthLong
         headConn.disconnect()
         if (headCode == 200 && remoteSha.equals(localSha, ignoreCase = true) && remoteLen == localSize) {
-            Log.i(TAG, "S3 skipped $key — SHA-256 already matched remote (0 bytes uploaded)")
+            UbackLog.i(TAG, "S3 skipped $key — SHA-256 already matched remote (0 bytes uploaded)")
             return UploadOutcome(skipped = true, sha256 = localSha, bytesTransferred = 0L)
         }
 
@@ -207,7 +206,7 @@ object S3BackupClient {
             )
         }
 
-        Log.i(TAG, "S3 verified & committed $key (sha256=${localSha.take(12)}...)")
+        UbackLog.i(TAG, "S3 verified & committed $key (sha256=${localSha.take(12)}...)")
         return UploadOutcome(skipped = false, sha256 = localSha, bytesTransferred = localSize)
     }
 

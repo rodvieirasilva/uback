@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/backup/backup_controller.dart';
 import 'core/backup/native_bridge.dart';
 import 'core/config/app_config.dart';
+import 'l10n/l10n.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -56,6 +57,8 @@ class _UBackAppState extends State<UBackApp> {
       themeMode: ThemeMode.system,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: HomeScreen(controller: _controller),
     );
   }

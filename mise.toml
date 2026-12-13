@@ -27,6 +27,14 @@ run = "python3 scripts/build_device_apks.py"
 description = "Run Python unit tests for config/build scripts"
 run = "python3 -m unittest discover -s scripts/tests -t scripts -v"
 
+[tasks.dupes]
+description = "Find duplicated code across Kotlin, Python, YAML and Markdown (jscpd)"
+run = "npx --yes jscpd@4 --config .jscpd.json ."
+
+[tasks.audit]
+description = "Audit Pub and Maven dependencies against OSV vulnerabilities"
+run = "python3 scripts/audit_dependencies.py"
+
 [tasks.analyze]
 description = "Run Flutter static analysis"
 dir = "mobile"

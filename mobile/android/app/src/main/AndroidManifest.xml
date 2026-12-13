@@ -35,11 +35,13 @@
 
     <application
         android:label="UBack"
-        tools:replace="android:label"
+        tools:replace="android:label,android:allowBackup"
+        android:name=".UbackApplication"
+        android:allowBackup="false"
         android:usesCleartextTraffic="true"
-        android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:requestLegacyExternalStorage="true">
+        android:requestLegacyExternalStorage="true"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -142,6 +142,11 @@ def verify_remote_state(dest_root: Path) -> None:
     recent = state.get("recentExecutions") or []
     if not recent or not state.get("lastExecution"):
         raise SystemExit(f"FAIL: state.json missing recentExecutions/lastExecution: {state}")
+    triggers = {str(entry.get("trigger", "manual")) for entry in recent}
+    if not triggers & {"scheduled", "gallery_sync"}:
+        raise SystemExit(
+            f"FAIL: no scheduled/gallery execution recorded in state.json (triggers={triggers})"
+        )
     wa = state.get("whatsapp") or {}
     if wa.get("last_row_id_whatsapp") != 3:
         raise SystemExit(f"FAIL: state.json whatsapp watermark expected 3, got {wa}")
@@ -169,6 +174,14 @@ def main() -> int:
         remote_path = dest_root / rel_path
         if not remote_path.exists():
             raise SystemExit(f"FAIL: Expected SMB file missing: {remote_path}")
+
+    scheduled_markers = list(dest_root.rglob("sched_custom_marker.jpg"))
+    if not scheduled_markers:
+        raise SystemExit(
+            "FAIL: scheduled run did not back up the custom-folder marker "
+            "(sched_custom_marker.jpg)"
+        )
+    print(f"OK SMB scheduled custom-folder file verified: {scheduled_markers[0].relative_to(dest_root)}")
 
         expected_hash = (seed_dir / f"{name}.sha256").read_text(encoding="utf-8").strip()
         actual_hash = hashlib.sha256(remote_path.read_bytes()).hexdigest()

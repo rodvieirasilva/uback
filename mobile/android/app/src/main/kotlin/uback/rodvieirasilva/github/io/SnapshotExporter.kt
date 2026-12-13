@@ -7,7 +7,6 @@ import android.net.Uri
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Telephony
-import android.util.Log
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,17 +43,17 @@ object SnapshotExporter {
 
         if ("snapshots.contacts" in enabledSources && hasPerm(context, Manifest.permission.READ_CONTACTS)) {
             runCatching { exportContactsVcf(context, cacheDir, stamp, nowMs) }
-                .onFailure { Log.w(TAG, "Contacts snapshot export failed: ${it.message}") }
+                .onFailure { UbackLog.w(TAG, "Contacts snapshot export failed: ${it.message}") }
                 .getOrNull()?.let { out.add(it) }
         }
         if ("snapshots.sms" in enabledSources && hasPerm(context, Manifest.permission.READ_SMS)) {
             runCatching { exportSmsJson(context, cacheDir, stamp, nowMs) }
-                .onFailure { Log.w(TAG, "SMS snapshot export failed: ${it.message}") }
+                .onFailure { UbackLog.w(TAG, "SMS snapshot export failed: ${it.message}") }
                 .getOrNull()?.let { out.add(it) }
         }
         if ("snapshots.call_logs" in enabledSources && hasPerm(context, Manifest.permission.READ_CALL_LOG)) {
             runCatching { exportCallLogsJson(context, cacheDir, stamp, nowMs) }
-                .onFailure { Log.w(TAG, "Call Logs snapshot export failed: ${it.message}") }
+                .onFailure { UbackLog.w(TAG, "Call Logs snapshot export failed: ${it.message}") }
                 .getOrNull()?.let { out.add(it) }
         }
         return out
@@ -168,7 +167,7 @@ object SnapshotExporter {
             out.flush()
         }
         if (outFile.length() <= 0L) return null
-        Log.i(TAG, "Exported Contacts snapshot: ${outFile.name} (${outFile.length()} bytes, ${contacts.size} contacts)")
+        UbackLog.i(TAG, "Exported Contacts snapshot: ${outFile.name} (${outFile.length()} bytes, ${contacts.size} contacts)")
         return DiscoveredMediaItem(
             id = "snapshot_contacts_$stamp",
             contentUri = null,
@@ -271,7 +270,7 @@ object SnapshotExporter {
 
         val outFile = File(cacheDir, "sms_$stamp.json")
         outFile.writeText(array.toString(2))
-        Log.i(TAG, "Exported SMS snapshot: ${outFile.name} (${outFile.length()} bytes, ${array.length()} messages)")
+        UbackLog.i(TAG, "Exported SMS snapshot: ${outFile.name} (${outFile.length()} bytes, ${array.length()} messages)")
         return DiscoveredMediaItem(
             id = "snapshot_sms_$stamp",
             contentUri = null,
@@ -325,7 +324,7 @@ object SnapshotExporter {
 
         val outFile = File(cacheDir, "call_logs_$stamp.json")
         outFile.writeText(array.toString(2))
-        Log.i(TAG, "Exported Call Logs snapshot: ${outFile.name} (${outFile.length()} bytes, ${array.length()} calls)")
+        UbackLog.i(TAG, "Exported Call Logs snapshot: ${outFile.name} (${outFile.length()} bytes, ${array.length()} calls)")
         return DiscoveredMediaItem(
             id = "snapshot_calls_$stamp",
             contentUri = null,

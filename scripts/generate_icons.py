@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 
 ANDROID_MIPMAPS = {
@@ -15,6 +15,39 @@ ANDROID_MIPMAPS = {
     "mipmap-xxhdpi": 144,
     "mipmap-xxxhdpi": 192,
 }
+
+# Adaptive icons use a 108dp canvas; the artwork must stay inside the ~66dp safe zone.
+ADAPTIVE_MIPMAPS = {
+    "mipmap-mdpi": 108,
+    "mipmap-hdpi": 162,
+    "mipmap-xhdpi": 216,
+    "mipmap-xxhdpi": 324,
+    "mipmap-xxxhdpi": 432,
+}
+SAFE_ZONE_RATIO = 0.62
+BACKGROUND_RGBA = (18, 33, 64, 255)  # UBack navy (#122140)
+BACKGROUND_HEX = "#122140"
+
+ADAPTIVE_ICON_XML = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+"""
+
+ADAPTIVE_ICON_MONOCHROME_XML = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
+</adaptive-icon>
+"""
+
+COLORS_XML = """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">""" + BACKGROUND_HEX + """</color>
+</resources>
+"""
 
 
 def make_rounded_icon(img: Image.Image, size: int, radius_ratio: float = 0.22) -> Image.Image:
@@ -26,6 +59,25 @@ def make_rounded_icon(img: Image.Image, size: int, radius_ratio: float = 0.22) -
     out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     out.paste(resized, (0, 0), mask)
     return out
+
+
+def make_adaptive_layer(img: Image.Image, size: int, monochrome: bool = False) -> Image.Image:
+    """Centers the artwork in the adaptive-icon safe zone on a transparent canvas."""
+    inner = max(1, int(size * SAFE_ZONE_RATIO))
+    if monochrome:
+        rgb = img.convert("RGB")
+        diff = ImageChops.difference(
+            rgb, Image.new("RGB", rgb.size, BACKGROUND_RGBA[:3])
+        ).convert("L")
+        mask = diff.point(lambda value: 255 if value > 40 else 0)
+        layer = Image.new("RGBA", img.size, (255, 255, 255, 0))
+        layer.putalpha(mask)
+    else:
+        layer = img
+    scaled = layer.resize((inner, inner), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(scaled, ((size - inner) // 2, (size - inner) // 2), scaled)
+    return canvas
 
 
 def main() -> int:
@@ -51,9 +103,36 @@ def main() -> int:
     for folder, px in ANDROID_MIPMAPS.items():
         out_dir = res_dir / folder
         out_dir.mkdir(parents=True, exist_ok=True)
-        make_rounded_icon(img, px).save(out_dir / "ic_launcher.png", format="PNG", optimize=True)
+        rounded = make_rounded_icon(img, px)
+        rounded.save(out_dir / "ic_launcher.png", format="PNG", optimize=True)
+        rounded.save(out_dir / "ic_launcher_round.png", format="PNG", optimize=True)
 
-    print(f"Generated docs/logo.png, mobile/assets/icon/uback_logo.png, and {len(ANDROID_MIPMAPS)} Android mipmaps.")
+    # 3. Adaptive icon layers + XML (API 26, monochrome on API 33+)
+    for folder, px in ADAPTIVE_MIPMAPS.items():
+        out_dir = res_dir / folder
+        out_dir.mkdir(parents=True, exist_ok=True)
+        make_adaptive_layer(img, px).save(
+            out_dir / "ic_launcher_foreground.png", format="PNG", optimize=True
+        )
+        make_adaptive_layer(img, px, monochrome=True).save(
+            out_dir / "ic_launcher_monochrome.png", format="PNG", optimize=True
+        )
+
+    for qualifier, xml in (("mipmap-anydpi-v26", ADAPTIVE_ICON_XML),
+                          ("mipmap-anydpi-v33", ADAPTIVE_ICON_MONOCHROME_XML)):
+        out_dir = res_dir / qualifier
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "ic_launcher.xml").write_text(xml, encoding="utf-8")
+        (out_dir / "ic_launcher_round.xml").write_text(xml, encoding="utf-8")
+
+    values_dir = res_dir / "values"
+    values_dir.mkdir(parents=True, exist_ok=True)
+    (values_dir / "colors.xml").write_text(COLORS_XML, encoding="utf-8")
+
+    print(
+        "Generated docs/logo.png, mobile/assets/icon/uback_logo.png, "
+        f"{len(ANDROID_MIPMAPS)} legacy mipmaps and {len(ADAPTIVE_MIPMAPS)} adaptive icon layers."
+    )
     return 0
 
 

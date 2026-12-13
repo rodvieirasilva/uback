@@ -2,7 +2,6 @@ package uback.rodvieirasilva.github.io
 
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -68,13 +67,13 @@ object TelegramClientManager {
             try {
                 Client.execute(TdApi.SetLogVerbosityLevel(1))
             } catch (e: Throwable) {
-                Log.w(TAG, "TDLib SetLogVerbosityLevel failed: ${e.message}")
+                UbackLog.w(TAG, "TDLib SetLogVerbosityLevel failed: ${e.message}")
             }
             val appCtx = context.applicationContext
             client = Client.create(
                 { obj -> handleUpdate(appCtx, obj) },
-                { e -> Log.w(TAG, "TDLib update exception: ${e.message}") },
-                { e -> Log.w(TAG, "TDLib default exception: ${e.message}") },
+                { e -> UbackLog.w(TAG, "TDLib update exception: ${e.message}") },
+                { e -> UbackLog.w(TAG, "TDLib default exception: ${e.message}") },
             )
             // Give TDLib a brief moment to emit initial AuthorizationState
             Thread.sleep(300)
@@ -106,7 +105,7 @@ object TelegramClientManager {
                     client?.send(params) { res ->
                         if (res is TdApi.Error) {
                             lastError = res.message
-                            Log.e(TAG, "TDLib SetTdlibParameters error: ${res.message}")
+                            UbackLog.e(TAG, "TDLib SetTdlibParameters error: ${res.message}")
                         }
                     }
                 }
@@ -205,7 +204,7 @@ object TelegramClientManager {
         return try {
             future.get(timeoutSeconds, TimeUnit.SECONDS)
         } catch (e: Throwable) {
-            Log.w(TAG, "TDLib query timeout/error (${function.javaClass.simpleName}): ${e.message}")
+            UbackLog.w(TAG, "TDLib query timeout/error (${function.javaClass.simpleName}): ${e.message}")
             null
         }
     }

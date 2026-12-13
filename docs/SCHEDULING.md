@@ -12,7 +12,7 @@ reschedules after reboot, and enforces `NetworkType.UNMETERED` before the proces
 Exact alarms would also require `SCHEDULE_EXACT_ALARM` and still not guarantee execution.
 
 ```
-PeriodicWorkRequest (unique name "uback_scheduled_backup")
+One one-time WorkRequest per enabled schedule window (tag "uback_scheduled_backup")
   └─ BackupSchedulerWorker : CoroutineWorker
        1. ScheduleConfigStore.load()        (Keystore-sealed config)
        2. NetworkGate.canRun()              (Wi-Fi transport + NAS probe)
@@ -22,6 +22,7 @@ PeriodicWorkRequest (unique name "uback_scheduled_backup")
        6. BackupJobRequest(mode = copy)      -> BackupSessionBus.pendingRequest
        7. ContextCompat.startForegroundService(ACTION_START)
        8. await run outcome (bounded)        -> Result.success / retry / failure
+       9. enqueue the next occurrence of this schedule
 ```
 
 **Starting the existing `BackupForegroundService`.** The worker must promote itself with
@@ -66,16 +67,15 @@ Schema (`uback.schedule.v1`, JSON before encryption):
 | --- | --- | --- |
 | `schemaVersion` | int | 1 |
 | `enabled` | bool | master toggle |
-| `intervalMinutes` | int | >= 15, multiple of 15 |
+| `schedules` | object[] | `{id, days[1-7], hour, minute, enabled}`; each enabled entry enqueues its own WorkManager occurrence |
 | `wifiOnly` | bool | default true |
 | `chargingOnly` | bool | default false |
 | `homeSsid` | string? | optional, only when location permission granted |
 | `batteryFloorPercent` | int | default 20 |
 | `maxRunMinutes` | int | default 30 |
 | `batchLimit` | int | max items per run, default 200 |
-| `galleryAutoSync` | bool | preset shortcut |
-| `sourcePreset` | string | `gallery`, `gallery_chats`, `current`, `custom` |
-| `enabledSourceIds` | string[] | resolved by Dart; Kotlin never duplicates the tree |
+| `galleryAutoSync` | bool | independent gallery mirror toggle |
+| `enabledSourceIds` | string[] | current Home selection for scheduled runs; resolved by Dart, Kotlin never duplicates the tree |
 | `mode` | string | always `copy` for background |
 | `destinationType` | string | `smb_nas` or `s3` |
 | `host`, `port`, `share`, `basePath`, `domain` | mixed | destination |

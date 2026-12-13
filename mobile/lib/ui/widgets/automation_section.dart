@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/schedule_settings.dart';
 import '../../core/testing/test_keys.dart';
+import '../../l10n/l10n.dart';
 
 /// Settings card for the two independent automation concepts:
 ///
@@ -39,6 +40,7 @@ class AutomationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
     final headerStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
           color: cs.primary,
@@ -50,29 +52,25 @@ class AutomationSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('AUTOMATION', style: headerStyle),
+          Text(l10n.automationTitle, style: headerStyle),
           const SizedBox(height: 8),
           withTestId(
             AppTestKeys.galleryAutoSyncSectionId,
             child: _AutomationCard(
               icon: Icons.photo_library_outlined,
-              title: 'Gallery auto-sync',
-              subtitle:
-                  'Google Photos style: mirrors new camera photos, videos, RAW and '
-                  'screenshots in the background. Already verified files are skipped.',
+              title: l10n.galleryAutoSyncTitle,
+              subtitle: l10n.galleryAutoSyncSubtitle,
               children: [
                 SwitchListTile(
                   key: AppTestKeys.scheduleGallerySync,
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Mirror gallery automatically'),
+                  title: Text(l10n.galleryMirrorToggle),
                   value: schedule.galleryAutoSync,
                   onChanged: (value) => onChanged(schedule.copyWith(galleryAutoSync: value)),
                 ),
                 Text(
-                  schedule.galleryAutoSync
-                      ? 'Gallery · incremental mirror'
-                      : 'Off · nothing is mirrored automatically',
+                  schedule.galleryAutoSync ? l10n.galleryMirrorOn : l10n.galleryMirrorOff,
                   key: AppTestKeys.schedulePresetSummary,
                   style: Theme.of(context)
                       .textTheme
@@ -87,16 +85,14 @@ class AutomationSection extends StatelessWidget {
             AppTestKeys.scheduleSectionId,
             child: _AutomationCard(
               icon: Icons.schedule_outlined,
-              title: 'Scheduled backups',
-              subtitle:
-                  'WhatsApp style: recurring full backups. Pick the weekdays and the '
-                  'exact time for each schedule.',
+              title: l10n.scheduledBackupsTitle,
+              subtitle: l10n.scheduledBackupsSubtitle,
               children: [
                 SwitchListTile(
                   key: AppTestKeys.scheduleEnable,
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable scheduled backups'),
+                  title: Text(l10n.scheduleEnable),
                   value: schedule.enabled,
                   onChanged: (value) => onChanged(schedule.copyWith(enabled: value)),
                 ),
@@ -130,14 +126,14 @@ class AutomationSection extends StatelessWidget {
                       ),
                     ),
                     icon: const Icon(Icons.add_alarm, size: 18),
-                    label: const Text('Add schedule'),
+                    label: Text(l10n.scheduleAdd),
                   ),
                   const Divider(height: 20),
                   SwitchListTile(
                     key: AppTestKeys.scheduleWifiOnly,
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Wi-Fi only'),
+                    title: Text(l10n.wifiOnly),
                     value: schedule.wifiOnly,
                     onChanged: (value) => onChanged(schedule.copyWith(wifiOnly: value)),
                   ),
@@ -145,22 +141,20 @@ class AutomationSection extends StatelessWidget {
                     key: AppTestKeys.scheduleChargingOnly,
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Charging only'),
+                    title: Text(l10n.chargingOnly),
                     value: schedule.chargingOnly,
                     onChanged: (value) => onChanged(schedule.copyWith(chargingOnly: value)),
                   ),
                   TextField(
                     key: AppTestKeys.scheduleHomeSsid,
                     controller: homeSsidCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Home Wi-Fi SSID (optional)',
-                      helperText:
-                          'Only runs on this network. Reading the SSID asks for location permission on save; '
-                          'NAS reachability is always checked.',
+                    decoration: InputDecoration(
+                      labelText: l10n.homeSsidLabel,
+                      helperText: l10n.homeSsidHelper,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text('Battery floor: ${schedule.batteryFloorPercent}%'),
+                  Text(l10n.batteryFloor(schedule.batteryFloorPercent)),
                   Slider(
                     key: AppTestKeys.scheduleBatteryFloor,
                     value: schedule.batteryFloorPercent.toDouble(),
@@ -191,7 +185,7 @@ class AutomationSection extends StatelessWidget {
                         key: AppTestKeys.scheduleRunNow,
                         onPressed: runNowBusy ? null : onRunNow,
                         icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: const Text('Run now', maxLines: 1),
+                        label: Text(l10n.runNow, maxLines: 1),
                       ),
                     ],
                   ),
@@ -230,6 +224,7 @@ class _ScheduleEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -250,7 +245,7 @@ class _ScheduleEntryCard extends StatelessWidget {
               ),
               Expanded(
                 child: Text(
-                  'Schedule ${index + 1}',
+                  l10n.scheduleEntryTitle(index + 1),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleSmall,
@@ -264,7 +259,7 @@ class _ScheduleEntryCard extends StatelessWidget {
               ),
               IconButton(
                 key: AppTestKeys.scheduleRemove(entry.id),
-                tooltip: 'Remove schedule',
+                tooltip: l10n.removeSchedule,
                 onPressed: onRemove,
                 icon: const Icon(Icons.delete_outline),
               ),

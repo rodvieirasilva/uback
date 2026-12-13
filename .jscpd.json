@@ -1,0 +1,16 @@
+{
+  "minLines": 12,
+  "minTokens": 80,
+  "threshold": 3,
+  "reporters": ["console"],
+  "format": ["kotlin", "python", "yaml", "markdown", "bash"],
+  "ignore": [
+    "**/build/**",
+    "**/.dart_tool/**",
+    "**/node_modules/**",
+    "**/__pycache__/**",
+    "dist-local/**",
+    "docs/screenshots/**",
+    "mobile/pubspec.lock"
+  ]
+}

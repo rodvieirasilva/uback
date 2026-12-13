@@ -2,7 +2,6 @@ package uback.rodvieirasilva.github.io
 
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -294,9 +293,9 @@ object RemoteStateSync {
         runCatching {
             val bytes = smbClient.readSmallFileBytes(stateRel) ?: return
             val merged = mergeRemoteStateJson(context, bytes.toString(Charsets.UTF_8))
-            Log.i(TAG, "RemoteStateSync: merged $merged update(s) from SMB $stateRel")
+            UbackLog.i(TAG, "RemoteStateSync: merged $merged update(s) from SMB $stateRel")
         }.onFailure { e ->
-            Log.w(TAG, "RemoteStateSync: SMB pull skipped ($stateRel): ${e.message}")
+            UbackLog.w(TAG, "RemoteStateSync: SMB pull skipped ($stateRel): ${e.message}")
         }
     }
 
@@ -316,9 +315,9 @@ object RemoteStateSync {
                 fileName = "state.json",
                 bytes = bytes,
             )
-            Log.i(TAG, "RemoteStateSync: saved verified SMB $remoteDirRel/state.json (${bytes.size} bytes)")
+            UbackLog.i(TAG, "RemoteStateSync: saved verified SMB $remoteDirRel/state.json (${bytes.size} bytes)")
         } catch (e: Throwable) {
-            Log.w(TAG, "RemoteStateSync: SMB push skipped: ${e.message}")
+            UbackLog.w(TAG, "RemoteStateSync: SMB push skipped: ${e.message}")
         }
     }
 
@@ -333,9 +332,9 @@ object RemoteStateSync {
         runCatching {
             val bytes = S3BackupClient.readSmallObjectBytes(s3Cfg, relPath) ?: return
             val merged = mergeRemoteStateJson(context, bytes.toString(Charsets.UTF_8))
-            Log.i(TAG, "RemoteStateSync: merged $merged update(s) from S3 $relPath")
+            UbackLog.i(TAG, "RemoteStateSync: merged $merged update(s) from S3 $relPath")
         }.onFailure { e ->
-            Log.w(TAG, "RemoteStateSync: S3 pull skipped ($relPath): ${e.message}")
+            UbackLog.w(TAG, "RemoteStateSync: S3 pull skipped ($relPath): ${e.message}")
         }
     }
 
@@ -355,9 +354,9 @@ object RemoteStateSync {
                 localFile = tmpFile,
                 relativePath = relPath,
             )
-            Log.i(TAG, "RemoteStateSync: saved verified S3 $relPath")
+            UbackLog.i(TAG, "RemoteStateSync: saved verified S3 $relPath")
         } catch (e: Throwable) {
-            Log.w(TAG, "RemoteStateSync: S3 push skipped: ${e.message}")
+            UbackLog.w(TAG, "RemoteStateSync: S3 push skipped: ${e.message}")
         } finally {
             runCatching { tmpFile.delete() }
         }

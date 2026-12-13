@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/backup/backup_controller.dart';
 import '../core/backup/media_exporter.dart';
 import '../core/testing/test_keys.dart';
+import '../l10n/l10n.dart';
 import '../core/utils/path_sanitizer.dart';
 import 'settings_screen.dart';
 import 'widgets/adaptive_layout.dart';
@@ -195,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
 
   Widget _buildSelectionBar(BackupController ctrl, bool isRunning) {
+    final l10n = context.l10n;
     final active = ctrl.activeSelection;
     return Row(
       children: [
@@ -207,7 +209,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               size: 18,
             ),
             label: Text(
-              active?.name ?? 'Selections',
+              active?.name ?? l10n.selections,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -216,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (active != null) ...[
           const SizedBox(width: 8),
           IconButton(
-            tooltip: 'Unlock media sources',
+            tooltip: l10n.unlockMediaSources,
             onPressed: isRunning ? null : ctrl.clearActiveSelection,
             icon: const Icon(Icons.lock_open),
           ),
@@ -231,13 +233,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       showDragHandle: true,
       builder: (sheetCtx) => AnimatedBuilder(
         animation: ctrl,
-        builder: (context, _) => ListView(
+        builder: (context, _) {
+          final l10n = context.l10n;
+          return ListView(
           shrinkWrap: true,
           children: [
             ListTile(
               leading: const Icon(Icons.tune),
-              title: const Text('Manual selection'),
-              subtitle: const Text('Edit media sources freely'),
+              title: Text(l10n.manualSelection),
+              subtitle: Text(l10n.manualSelectionSubtitle),
               trailing: ctrl.activeSelection == null ? const Icon(Icons.check) : null,
               onTap: () {
                 ctrl.clearActiveSelection();
@@ -253,14 +257,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text('${selection.sourceIds.length} sources'),
+                subtitle: Text(l10n.savedSelectionSourceCount(selection.sourceIds.length)),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (ctrl.activeSelection?.id == selection.id) const Icon(Icons.check),
                     IconButton(
                       key: AppTestKeys.savedSelectionDelete(selection.id),
-                      tooltip: 'Delete selection',
+                      tooltip: l10n.deleteSelection,
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () => ctrl.removeSavedSelection(selection.id),
                     ),
@@ -272,39 +276,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 },
               ),
             if (ctrl.savedSelections.isEmpty)
-              const ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('No saved selections yet'),
-                subtitle: Text('Use "Save selection" below the Start button.'),
+              ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: Text(l10n.noSavedSelections),
+                subtitle: Text(l10n.saveSelectionHint),
               ),
           ],
-        ),
+        );
+        },
       ),
     );
   }
 
   Future<void> _promptSaveSelection(BackupController ctrl) async {
+    final l10n = context.l10n;
     final nameCtrl = TextEditingController(text: ctrl.activeSelection?.name ?? '');
     final name = await showDialog<String>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Save selection'),
+        title: Text(l10n.saveSelectionTitle),
         content: TextField(
           controller: nameCtrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Selection name',
-            hintText: 'Nightly',
+          decoration: InputDecoration(
+            labelText: l10n.selectionNameLabel,
+            hintText: l10n.selectionNameHint,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogCtx, nameCtrl.text.trim()),
-            child: const Text('Save'),
+            child: Text(l10n.save),
           ),
         ],
       ),
@@ -314,7 +320,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await ctrl.saveCurrentSelection(name);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Saved selection "$name"')),
+      SnackBar(content: Text(l10n.savedSelectionSnack(name))),
     );
   }
 
@@ -356,7 +362,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onPressed: isRunning ? null : () => _promptSaveSelection(ctrl),
             icon: const Icon(Icons.bookmark_add_outlined, size: 18),
             label: Text(
-              ctrl.activeSelection != null ? 'Update selection' : 'Save selection',
+              ctrl.activeSelection != null
+                  ? context.l10n.updateSelection
+                  : context.l10n.saveSelection,
             ),
           ),
         ),

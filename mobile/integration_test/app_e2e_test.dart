@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -83,6 +85,38 @@ Future<void> _waitForCompleted(
     'Timed out waiting for backup to finish '
     '(state=$lastState total=$lastTotal skipped=$lastSkipped failed=$lastFailed).',
   );
+}
+
+Future<void> _waitForScheduledRun(
+  WidgetTester tester, {
+  Duration timeout = const Duration(minutes: 6),
+}) async {
+  final previousTotal = find.byKey(AppTestKeys.statTotal).evaluate().isNotEmpty
+      ? tester.widget<Text>(find.byKey(AppTestKeys.statTotal)).data
+      : null;
+  var sawActive = false;
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 500));
+    final stateFinder = find.byKey(AppTestKeys.statusState);
+    if (stateFinder.evaluate().isEmpty) continue;
+    final state = tester.widget<Text>(stateFinder).data ?? '';
+    final total = find.byKey(AppTestKeys.statTotal).evaluate().isNotEmpty
+        ? tester.widget<Text>(find.byKey(AppTestKeys.statTotal)).data
+        : null;
+    if (state.startsWith('Running') ||
+        state.startsWith('Scanning') ||
+        state == 'Paused' ||
+        state.startsWith('Backing up') ||
+        state.startsWith('Moving')) {
+      sawActive = true;
+    }
+    if (state == 'Completed' && (sawActive || total != previousTotal)) {
+      expect(total, isNot('0'));
+      return;
+    }
+  }
+  fail('Scheduled worker did not start/finish (sawActive=$sawActive)');
 }
 
 void main() {
@@ -174,7 +208,20 @@ void main() {
     await _waitForFinder(tester, find.byKey(AppTestKeys.connectionStatusBanner));
 
     expect(find.byKey(AppTestKeys.connectionStatusBanner), findsOneWidget);
-    expect(find.textContaining('Connected to smb://10.0.2.2'), findsOneWidget);
+    final bannerText = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(AppTestKeys.connectionStatusBanner),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((text) => text.data ?? '')
+        .join(' ');
+    expect(
+      bannerText,
+      contains('Connected to smb://10.0.2.2'),
+      reason: 'connection banner was: $bannerText',
+    );
 
     await tester.ensureVisible(find.byKey(AppTestKeys.settingsSave));
     await tester.tap(find.byKey(AppTestKeys.settingsSave));
@@ -402,5 +449,40 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.textContaining('Telegram Account:'), findsOneWidget);
+
+    // 7. Scheduled background run: enable a schedule (Wi-Fi gate off because the
+    // emulator network is Ethernet), save it, trigger "Run now", and verify the
+    // worker backs up the remaining sources - including the custom DJI folder.
+    final scheduledMarker = File('/sdcard/DJI/Media/sched_custom_marker.jpg');
+    await scheduledMarker.writeAsBytes(
+      List<int>.generate(4096, (index) => index % 251),
+    );
+
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleEnable));
+    await tester.tap(find.byKey(AppTestKeys.scheduleEnable));
+    await tester.pumpAndSettle();
+    expect(find.byKey(AppTestKeys.scheduleAdd), findsOneWidget);
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleAdd));
+    await tester.tap(find.byKey(AppTestKeys.scheduleAdd));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleWifiOnly));
+    await tester.tap(find.byKey(AppTestKeys.scheduleWifiOnly));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(AppTestKeys.settingsSave));
+    await tester.tap(find.byKey(AppTestKeys.settingsSave));
+    await _waitForFinder(tester, find.byKey(AppTestKeys.openSettings));
+
+    // Reopen Settings, trigger the worker immediately, then watch it from Home.
+    await tester.tap(find.byKey(AppTestKeys.openSettings));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleRunNow));
+    await tester.tap(find.byKey(AppTestKeys.scheduleRunNow));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await _waitForScheduledRun(tester);
   });
 }

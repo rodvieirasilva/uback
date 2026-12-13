@@ -496,6 +496,13 @@ class MainActivity : FlutterActivity() {
                 result.success(true)
             }
 
+            "getLastCrash" -> result.success(CrashReporter.lastCrash(applicationContext))
+
+            "clearLastCrash" -> {
+                CrashReporter.clearLastCrash(applicationContext)
+                result.success(true)
+            }
+
             else -> result.notImplemented()
         }
     }
