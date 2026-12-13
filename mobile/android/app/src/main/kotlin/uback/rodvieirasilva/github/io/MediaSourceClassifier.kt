@@ -424,11 +424,11 @@ object MediaSourceClassifier {
             "Documents",
             "Download",
         )
-        val allPaths = builtInPaths + customFolders.map { it.relativePath.trim('/') }
+        val allPaths = builtInPaths + customFolders.map { it.relativePath.trimEnd('/') }
         return allPaths
             .map { path ->
                 val file = File(path)
-                if (file.isAbsolute) file else File(root, path)
+                if (file.isAbsolute) file else File(root, path.trimStart('/'))
             }
             .filter { it.exists() && it.isDirectory }
             .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }

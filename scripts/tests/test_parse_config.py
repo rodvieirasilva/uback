@@ -232,10 +232,10 @@ class DeviceConfigsTest(unittest.TestCase):
         self.assertTrue(all(e.get("include_hidden") is True for e in root_exporters))
         self.assertIn("/data/adb/adguardhome/data", [e["path"] for e in root_exporters])
         self.assertIn("/data/adb/waxum", [e["path"] for e in root_exporters])
-        self.assertIn("/data/data/com.termux/files/home/.ssh", [e["path"] for e in root_exporters])
+        self.assertIn("/data/adb/service.d", [e["path"] for e in root_exporters])
 
         self.assertEqual(groups["services_adguard"]["parent"], "services")
-        self.assertEqual(groups["services_termux"]["parent"], "services")
+        self.assertEqual(groups["services_waxum"]["parent"], "services")
         for exporter in exporters:
             group = exporter.get("group", "")
             if group:

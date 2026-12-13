@@ -61,6 +61,20 @@ object RootStaging {
         }
         val extractorCode = extractor.waitFor()
         val rootCode = rootTar.waitFor()
-        extractorCode == 0 && rootCode == 0
+        // Sockets/pipes make tar exit non-zero ("unknown file type") even though the
+        // data files were extracted; only fail when extraction itself failed.
+        if (extractorCode != 0 || (rootCode != 0 && target.list()?.isEmpty() != false)) {
+            UbackLog.w(
+                "UBack",
+                "Root staging failed for $source (su=$rootCode tar=$extractorCode); log=${log.absolutePath}",
+            )
+            return false
+        }
+        if (rootCode != 0) {
+            UbackLog.w("UBack", "Root staging skipped special files in $source")
+        }
+        true
+    }.onFailure {
+        UbackLog.w("UBack", "Root staging crashed for $source: ${it.message}")
     }.getOrDefault(false)
 }

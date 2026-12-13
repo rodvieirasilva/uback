@@ -186,12 +186,6 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     _root_folder("services_glance", "/data/adb/glance", "services/glance", "Glance data"),
     _root_folder("services_boot", "/data/adb/service.d", "services/service-d", "Magisk boot scripts"),
     _root_folder("services_boot", "/data/adb/modules", "services/modules", "Installed modules"),
-    _root_folder("services_termux", "/data/data/com.termux/files/home/.termux", "services/termux/termux-config", "Termux config"),
-    _root_folder("services_termux", "/data/data/com.termux/files/home/.ssh", "services/termux/ssh", "SSH keys"),
-    _root_folder("services_termux", "/data/data/com.termux/files/home/.config", "services/termux/config", "App config"),
-    _root_folder("services_termux", "/data/data/com.termux/files/home/bin", "services/termux/bin", "Scripts"),
-    _root_folder("services_termux", "/data/data/com.termux/files/home/telegram-mcp", "services/termux/telegram-mcp", "Telegram MCP"),
-    _root_folder("services_termux", "/data/data/com.termux/files/usr/etc/ssh", "services/termux/sshd", "sshd config"),
 ]
 
 PHONES: dict[str, dict[str, object]] = {

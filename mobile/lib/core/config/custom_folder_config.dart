@@ -76,7 +76,9 @@ class CustomFolderConfig {
     bool rootBacked = false,
     bool includeHidden = false,
   }) {
-    final cleanRel = _cleanRelativePath(relativePath);
+    final cleaned = _cleanRelativePath(relativePath);
+    // Root-backed paths are absolute ("/data/adb/..."), not relative to /sdcard.
+    final cleanRel = rootBacked ? '/${cleaned.replaceAll(RegExp(r'^/+'), '')}' : cleaned;
     final derivedSlug = PathSanitizer.sanitizeSourceFolder(
       (slug != null && slug.trim().isNotEmpty)
           ? slug.trim()
