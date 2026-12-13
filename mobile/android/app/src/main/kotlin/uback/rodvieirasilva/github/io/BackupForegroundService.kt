@@ -811,9 +811,13 @@ class BackupForegroundService : Service() {
                 basePath = request.smbConfig.basePath,
                 deviceFolder = request.deviceFolder,
             )
-            pruneOldSnapshots(smbClient, request, snapshotParents)
             emitProgress(state = "completed", stage = finalRunStatus, currentFile = "")
+            // Stop the 1s heartbeat first: it must never overwrite the terminal state.
+            watchdogJob.cancel()
+            // Best-effort pruning after the run is reported as finished.
+            pruneOldSnapshots(smbClient, request, snapshotParents)
         } catch (e: Throwable) {
+            watchdogJob.cancel()
             UbackLog.e("UBack", "Fatal SMB backup session error", e)
             finalRunStatus = "error"
             errors.add(
