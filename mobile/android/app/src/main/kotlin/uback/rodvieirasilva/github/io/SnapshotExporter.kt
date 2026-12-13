@@ -39,22 +39,27 @@ object SnapshotExporter {
         val out = mutableListOf<DiscoveredMediaItem>()
         val cacheDir = File(context.cacheDir, "uback_snapshots").apply { mkdirs() }
         val stamp = LocalDate.now().format(dateFmt)
+        val snapshotStamp = Timestamps.compact()
         val nowMs = System.currentTimeMillis()
+
+        fun addSnapshot(item: DiscoveredMediaItem) {
+            out.add(item.copy(remoteDirRel = RootStaging.snapshotDir(item.sourceFolder, snapshotStamp)))
+        }
 
         if ("snapshots.contacts" in enabledSources && hasPerm(context, Manifest.permission.READ_CONTACTS)) {
             runCatching { exportContactsVcf(context, cacheDir, stamp, nowMs) }
                 .onFailure { UbackLog.w(TAG, "Contacts snapshot export failed: ${it.message}") }
-                .getOrNull()?.let { out.add(it) }
+                .getOrNull()?.let(::addSnapshot)
         }
         if ("snapshots.sms" in enabledSources && hasPerm(context, Manifest.permission.READ_SMS)) {
             runCatching { exportSmsJson(context, cacheDir, stamp, nowMs) }
                 .onFailure { UbackLog.w(TAG, "SMS snapshot export failed: ${it.message}") }
-                .getOrNull()?.let { out.add(it) }
+                .getOrNull()?.let(::addSnapshot)
         }
         if ("snapshots.call_logs" in enabledSources && hasPerm(context, Manifest.permission.READ_CALL_LOG)) {
             runCatching { exportCallLogsJson(context, cacheDir, stamp, nowMs) }
                 .onFailure { UbackLog.w(TAG, "Call Logs snapshot export failed: ${it.message}") }
-                .getOrNull()?.let { out.add(it) }
+                .getOrNull()?.let(::addSnapshot)
         }
         return out
     }

@@ -13,6 +13,9 @@ class BackupSchedule {
   /// Saved selection to back up (empty = the current Home selection).
   final String sourceSelectionId;
 
+  /// Only back up files modified in the last N days (0 = everything).
+  final int recentDays;
+
   const BackupSchedule({
     required this.id,
     this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
@@ -20,6 +23,7 @@ class BackupSchedule {
     this.minute = 0,
     this.enabled = true,
     this.sourceSelectionId = '',
+    this.recentDays = 0,
   });
 
   static const List<String> weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -40,6 +44,7 @@ class BackupSchedule {
     int? minute,
     bool? enabled,
     String? sourceSelectionId,
+    int? recentDays,
   }) =>
       BackupSchedule(
         id: id,
@@ -48,6 +53,7 @@ class BackupSchedule {
         minute: minute ?? this.minute,
         enabled: enabled ?? this.enabled,
         sourceSelectionId: sourceSelectionId ?? this.sourceSelectionId,
+        recentDays: recentDays ?? this.recentDays,
       );
 
   Map<String, Object?> toMap() => {
@@ -57,6 +63,7 @@ class BackupSchedule {
         'minute': minute,
         'enabled': enabled,
         'sourceSelection': sourceSelectionId,
+        'recentDays': recentDays,
       };
 
   factory BackupSchedule.fromMap(Map<String, dynamic> map) => BackupSchedule(
@@ -70,6 +77,7 @@ class BackupSchedule {
         minute: ((map['minute'] as num?)?.toInt() ?? 0).clamp(0, 59),
         enabled: map['enabled'] != false,
         sourceSelectionId: (map['sourceSelection'] ?? '').toString(),
+        recentDays: ((map['recentDays'] as num?)?.toInt() ?? 0).clamp(0, 3650),
       );
 
   static String encodeList(List<BackupSchedule> schedules) =>
@@ -155,6 +163,7 @@ class ScheduleSettings {
     required String whatsappKey,
     List<Map<String, dynamic>> customFolders = const [],
     Map<String, Set<String>> sourcesByScheduleId = const {},
+    Set<String> gallerySourceIds = const {},
   }) {
     final sortedIds = enabledSourceIds.toList()..sort();
     return {
@@ -175,6 +184,7 @@ class ScheduleSettings {
       'batchLimit': batchLimit,
       'galleryAutoSync': galleryAutoSync,
       'enabledSourceIds': sortedIds,
+      'gallerySourceIds': (gallerySourceIds.toList()..sort()),
       'destinationType': destination['destinationType'] ?? 'smb_nas',
       'host': destination['host'] ?? '',
       'port': destination['port'] ?? 445,

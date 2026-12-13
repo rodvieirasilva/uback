@@ -94,7 +94,7 @@ void main() {
       final folder = decode([
         {
           'kind': 'folder',
-          'path': 'DJI/Media',
+          'path': '/data/adb/glance',
           'folder': 'drone',
           'include': ['*.mp4', ' *.jpg '],
           'root': true,
@@ -102,9 +102,9 @@ void main() {
         },
       ]).folders.single;
 
-      expect(folder.id, 'custom.dji-media');
-      expect(folder.slug, 'dji-media');
-      expect(folder.relativePath, 'DJI/Media');
+      expect(folder.id, 'custom.data-adb-glance');
+      expect(folder.slug, 'data-adb-glance');
+      expect(folder.relativePath, '/data/adb/glance');
       expect(folder.remoteSubpath, 'drone');
       expect(folder.includePatterns, ['*.mp4', '*.jpg']);
       expect(folder.rootBacked, isTrue);

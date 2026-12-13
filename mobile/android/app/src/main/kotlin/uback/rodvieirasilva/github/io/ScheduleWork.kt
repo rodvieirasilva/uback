@@ -2,9 +2,11 @@ package uback.rodvieirasilva.github.io
 
 import android.content.Context
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -16,9 +18,12 @@ import java.util.concurrent.TimeUnit
 object ScheduleWork {
     const val TAG = "uback_scheduled_backup"
     const val RUN_NOW_NAME = "uback_scheduled_backup_now"
+    const val GALLERY_UNIQUE_NAME = "uback_gallery_sync"
     const val KEY_SCHEDULE_ID = "scheduleId"
     const val KEY_RUN_AT_MS = "runAtMs"
     const val NOW_ID = "now"
+    const val GALLERY_ID = "gallery"
+    private const val GALLERY_INTERVAL_HOURS = 6L
 
     private fun constraints(config: ScheduleConfig): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.UNMETERED)
@@ -33,14 +38,41 @@ object ScheduleWork {
         if (!BackupSessionBus.isRunning.get()) {
             manager.cancelAllWorkByTag(TAG)
         }
+        enqueueGallery(context, config)
         if (!config.enabled) return
         for (entry in config.schedules.filter { it.enabled }) {
             enqueueNext(context, config, entry)
         }
     }
 
+    /** Gallery mirroring runs on its own fixed periodic schedule (every 6 hours). */
+    private fun enqueueGallery(context: Context, config: ScheduleConfig) {
+        val manager = WorkManager.getInstance(context)
+        if (!config.galleryAutoSync) {
+            manager.cancelUniqueWork(GALLERY_UNIQUE_NAME)
+            return
+        }
+        val request = PeriodicWorkRequestBuilder<BackupSchedulerWorker>(
+            GALLERY_INTERVAL_HOURS,
+            TimeUnit.HOURS,
+            15,
+            TimeUnit.MINUTES,
+        )
+            .setConstraints(constraints(config))
+            .setInitialDelay(2, TimeUnit.MINUTES)
+            .setInputData(workDataOf(KEY_SCHEDULE_ID to GALLERY_ID))
+            .build()
+        manager.enqueueUniquePeriodicWork(
+            GALLERY_UNIQUE_NAME,
+            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
+            request,
+        )
+    }
+
     fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
+        val manager = WorkManager.getInstance(context)
+        manager.cancelAllWorkByTag(TAG)
+        manager.cancelUniqueWork(GALLERY_UNIQUE_NAME)
     }
 
     fun enqueueNext(context: Context, config: ScheduleConfig, entry: ScheduleEntry) {

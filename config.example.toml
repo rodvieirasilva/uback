@@ -60,11 +60,18 @@ phone_number = ""
 password = ""
 
 # Defaults for scheduled backups & gallery auto-sync (Settings → Automation).
+# Gallery mirroring is independent (fixed gallery preset, every 6 h).
+# Jobs are backup windows: weekdays (1=Mon..7=Sun), hour/minute and optional
+# recent_days (only files modified in the last N days; 0 = everything).
 [schedule]
 wifi_only = true
 gallery_auto_sync = true
 # SSID of your home Wi-Fi (optional; empty = detect home network by reaching the NAS).
 home_ssid = ""
+# jobs = [
+#   { id = "daily", days = [1, 2, 3, 4, 5, 6, 7], hour = 23, minute = 30, recent_days = 2 },
+#   { id = "weekly", days = [7], hour = 3, minute = 15 },
+# ]
 
 # Optional declarative media-source tree.
 # When [sources] is omitted, UBack's built-in source tree is used.

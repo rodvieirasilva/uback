@@ -118,6 +118,8 @@ abstract final class AppTestKeys {
   static ValueKey<String> scheduleRemove(String id) => ValueKey(scheduleRemoveId(id));
   static String scheduleSelectionId(String id) => 'schedule_${id}_selection';
   static ValueKey<String> scheduleSelection(String id) => ValueKey(scheduleSelectionId(id));
+  static String scheduleRecentDaysId(String id) => 'schedule_${id}_recent_days';
+  static ValueKey<String> scheduleRecentDays(String id) => ValueKey(scheduleRecentDaysId(id));
 
   // Saved source selections
   static const String savedSelectionButtonId = 'saved_selection_btn';
@@ -128,6 +130,8 @@ abstract final class AppTestKeys {
   static ValueKey<String> savedSelectionEntry(String id) => ValueKey(savedSelectionEntryId(id));
   static String savedSelectionDeleteId(String id) => 'saved_selection_delete_$id';
   static ValueKey<String> savedSelectionDelete(String id) => ValueKey(savedSelectionDeleteId(id));
+  static String retentionFieldId(String label) => 'retention_${label.replaceAll(RegExp(r'[^a-zA-Z0-9]+'), '_').toLowerCase()}';
+  static ValueKey<String> retentionField(String label) => ValueKey(retentionFieldId(label));
 
   // ValueKeys for Flutter finder convenience
   static const ValueKey<String> modeCopy = ValueKey(modeCopyId);

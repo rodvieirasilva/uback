@@ -306,16 +306,23 @@ object MediaDiscovery {
                 val stagedRoot = stagedRoots.firstOrNull {
                     file.absolutePath.startsWith("$it${File.separator}")
                 }
-                val remoteDirRel = stagedRoot?.let { root ->
-                    val parent = file.parentFile?.absolutePath.orEmpty()
-                    val relativeDir = when {
-                        parent == root -> ""
-                        parent.startsWith("$root${File.separator}") ->
-                            parent.removePrefix("$root${File.separator}")
-                                .replace(File.separatorChar, '/')
-                        else -> ""
+                val remoteDirRel = when {
+                    stagedRoot != null -> {
+                        val parent = file.parentFile?.absolutePath.orEmpty()
+                        val relativeDir = when {
+                            parent == stagedRoot -> ""
+                            parent.startsWith("$stagedRoot${File.separator}") ->
+                                parent.removePrefix("$stagedRoot${File.separator}")
+                                    .replace(File.separatorChar, '/')
+                            else -> ""
+                        }
+                        RootStaging.snapshotDir(classified.remoteSubpath, runStamp, relativeDir)
                     }
-                    RootStaging.snapshotDir(classified.remoteSubpath, runStamp, relativeDir)
+                    // Chat databases & backups are snapshots too (no media YYYY/MM layout).
+                    classified.sourceId.endsWith(".databases") ||
+                        classified.sourceId.endsWith(".backups") ->
+                        RootStaging.snapshotDir(classified.remoteSubpath, runStamp)
+                    else -> null
                 }
                 out.add(
                     DiscoveredMediaItem(

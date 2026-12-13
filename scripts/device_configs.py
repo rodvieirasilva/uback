@@ -274,6 +274,15 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
     schedule.setdefault("wifi_only", True)
     schedule.setdefault("gallery_auto_sync", True)
     schedule.setdefault("home_ssid", "")
+    # Same pattern for every phone: a daily incremental window (last 2 days) and a
+    # weekly full pass that re-checks every file.
+    schedule.setdefault(
+        "jobs",
+        [
+            {"id": "daily", "days": [1, 2, 3, 4, 5, 6, 7], "hour": 23, "minute": 30, "recent_days": 2},
+            {"id": "weekly", "days": [7], "hour": 3, "minute": 15},
+        ],
+    )
 
     groups = dict(GROUPS)
     groups.update(spec.get("groups", {}))  # type: ignore[arg-type]

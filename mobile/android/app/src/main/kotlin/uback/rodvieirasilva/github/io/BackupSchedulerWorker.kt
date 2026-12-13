@@ -30,17 +30,19 @@ class BackupSchedulerWorker(
             }
             return Result.success()
         }
-        if (!config.enabled) return Result.success()
+        val scheduleId = inputData.getString(ScheduleWork.KEY_SCHEDULE_ID) ?: ScheduleWork.NOW_ID
+        val isGallery = scheduleId == ScheduleWork.GALLERY_ID
+        // Gallery mirroring is independent from the "scheduled backups" master switch.
+        if (!config.enabled && !isGallery) return Result.success()
+
         if (!config.isConfigured) {
             ScheduleWork.cancel(applicationContext)
             ScheduleNotifications.notifyReconfigure(applicationContext)
             return Result.failure()
         }
-
-        val scheduleId = inputData.getString(ScheduleWork.KEY_SCHEDULE_ID) ?: ScheduleWork.NOW_ID
         val scheduleEntry = config.schedules.firstOrNull { it.id == scheduleId }
         fun rescheduleNext() {
-            if (scheduleId == ScheduleWork.NOW_ID) return
+            if (scheduleId == ScheduleWork.NOW_ID || isGallery) return
             if (scheduleEntry != null && scheduleEntry.enabled) {
                 ScheduleWork.enqueueNext(applicationContext, config, scheduleEntry)
             }
@@ -69,16 +71,26 @@ class BackupSchedulerWorker(
             return runCatching {
                 setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
                 val items = withContext(Dispatchers.IO) {
-                    val enabledSources = scheduleEntry?.sourceIds
-                        ?.takeIf { it.isNotEmpty() }
-                        ?: config.enabledSourceIds
-                    MediaDiscovery.discover(
+                    val enabledSources = when {
+                        isGallery -> config.gallerySourceIds
+                        scheduleEntry?.sourceIds?.isNotEmpty() == true -> scheduleEntry.sourceIds
+                        else -> config.enabledSourceIds
+                    }
+                    val discovered = MediaDiscovery.discover(
                         context = applicationContext,
                         enabledSources = enabledSources,
                         customFolders = config.customFolders,
                         perSourceLimit = config.batchLimit,
                         whatsappKey = config.whatsappKey,
                     )
+                    val recentDays = if (isGallery) 0 else scheduleEntry?.recentDays ?: 0
+                    val cutoffMs = if (recentDays > 0) {
+                        System.currentTimeMillis() - recentDays * 86_400_000L
+                    } else {
+                        0L
+                    }
+                    discovered
+                        .filter { cutoffMs == 0L || it.createdAtMs >= cutoffMs }
                         .sortedBy { it.createdAtMs }
                         .take(config.batchLimit)
                 }
@@ -91,8 +103,9 @@ class BackupSchedulerWorker(
                     items = items.map { it.toPayload() },
                     destinationType = config.destinationType,
                     s3Config = if (config.destinationType == "s3") config.toS3Config() else null,
-                    trigger = if (config.galleryAutoSync) "gallery_sync" else "scheduled",
+                    trigger = if (isGallery) "gallery_sync" else "scheduled",
                     maxRunMinutes = config.maxRunMinutes,
+                    retention = config.retention,
                 )
                 ContextCompat.startForegroundService(
                     applicationContext,

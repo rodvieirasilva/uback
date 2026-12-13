@@ -57,6 +57,8 @@ data class BackupJobRequest(
     val trigger: String = "manual",
     /** Soft per-run deadline enforced between items (0 = unlimited). */
     val maxRunMinutes: Int = 0,
+    /** Snapshots to keep per source family on the destination (empty = no pruning). */
+    val retention: Map<String, Int> = emptyMap(),
 )
 
 object BackupSessionBus {
@@ -262,6 +264,40 @@ class BackupForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun retentionKeep(parent: String, retention: Map<String, Int>): Int? = when {
+        parent.startsWith("services") -> retention["services"]
+        parent.startsWith("whatsapp") -> retention["whatsapp"]
+        parent.startsWith("snapshots/contacts") -> retention["contacts"]
+        parent.startsWith("snapshots/sms") -> retention["sms"]
+        parent.startsWith("snapshots/call") -> retention["callLogs"]
+        else -> null
+    }
+
+    /** Deletes snapshot folders beyond the configured keep count (SMB only). */
+    private fun pruneOldSnapshots(
+        smbClient: SmbTransferClient,
+        request: BackupJobRequest,
+        parents: Set<String>,
+    ) {
+        if (parents.isEmpty() || request.retention.isEmpty()) return
+        for (parent in parents) {
+            val keep = retentionKeep(parent, request.retention) ?: continue
+            if (keep <= 0) continue
+            val remoteDir = listOf(request.smbConfig.basePath, request.deviceFolder, parent)
+                .filter { it.isNotBlank() }
+                .joinToString("/")
+            runCatching { smbClient.pruneSnapshots(remoteDir, keep) }
+                .onSuccess { removed ->
+                    if (removed > 0) {
+                        UbackLog.i("UBack", "Retention removed $removed snapshot(s) from $parent (keep $keep)")
+                    }
+                }
+                .onFailure {
+                    UbackLog.w("UBack", "Retention prune failed for $parent: ${it.message}")
+                }
+        }
+    }
+
     private fun runBackup(request: BackupJobRequest) {
         BackupSessionBus.isRunning.set(true)
         BackupSessionBus.cancelRequested.set(false)
@@ -282,6 +318,7 @@ class BackupForegroundService : Service() {
         var skipped = 0
         var failed = 0
         var completedBytes = 0L
+        val snapshotParents = mutableSetOf<String>()
         val errors = mutableListOf<Map<String, String>>()
         var activeElapsedMs = 0L
         var activeSegmentStartMs = SystemClock.elapsedRealtime()
@@ -630,6 +667,9 @@ class BackupForegroundService : Service() {
                         mm,
                     ).filter { it.isNotBlank() }.joinToString("/")
                 }
+                if (!item.remoteDirRel.isNullOrBlank()) {
+                    snapshotParents.add(item.remoteDirRel.substringBeforeLast('/'))
+                }
 
                 try {
                     resetFileTimer(item.sizeBytes)
@@ -771,6 +811,7 @@ class BackupForegroundService : Service() {
                 basePath = request.smbConfig.basePath,
                 deviceFolder = request.deviceFolder,
             )
+            pruneOldSnapshots(smbClient, request, snapshotParents)
             emitProgress(state = "completed", stage = finalRunStatus, currentFile = "")
         } catch (e: Throwable) {
             UbackLog.e("UBack", "Fatal SMB backup session error", e)

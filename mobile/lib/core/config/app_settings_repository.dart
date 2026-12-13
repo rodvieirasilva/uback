@@ -6,6 +6,7 @@ import 'checkpoint_cursor.dart';
 import 'compile_time_defaults.dart';
 import 'custom_folder_config.dart';
 import 'key_value_store.dart';
+import 'retention_settings.dart';
 import 'schedule_settings.dart';
 import 'smb_destination_config.dart';
 import 'source_selection.dart';
@@ -40,6 +41,7 @@ class AppSettingsRepository {
   static const _kScheduleMaxRun = 'uback_schedule_max_run_minutes';
   static const _kSavedSelections = 'uback_saved_selections';
   static const _kActiveSelection = 'uback_active_selection';
+  static const _kRetention = 'uback_retention';
   static const _kCheckpointQueue = 'uback_checkpoint_queue';
   static const _kCheckpointCursor = 'uback_checkpoint_cursor';
 
@@ -162,6 +164,7 @@ class AppSettingsRepository {
     final customFoldersRaw = await _plainStore.read(_kCustomFolders);
     final savedSelectionsRaw = await _plainStore.read(_kSavedSelections);
     final activeSelectionId = await _plainStore.read(_kActiveSelection);
+    final retentionRaw = await _plainStore.read(_kRetention);
     final schedule = await _loadSchedule();
 
     final enabledSourceIds = enabledSourcesRaw != null
@@ -275,6 +278,9 @@ class AppSettingsRepository {
           ? SourceSelection.decodeList(savedSelectionsRaw)
           : _defaults.savedSelections,
       activeSelectionId: activeSelectionId ?? _defaults.activeSelectionId,
+      retention: retentionRaw != null
+          ? RetentionSettings.decode(retentionRaw)
+          : _defaults.retention,
     );
   }
 
@@ -316,6 +322,7 @@ class AppSettingsRepository {
     await _saveSchedule(settings.schedule);
     await _plainStore.write(_kSavedSelections, SourceSelection.encodeList(settings.savedSelections));
     await _plainStore.write(_kActiveSelection, settings.activeSelectionId);
+    await _plainStore.write(_kRetention, settings.retention.encode());
 
     await _secureStore.write(_kSecretUser, settings.username.trim());
     await _secureStore.write(_kSecretPass, settings.password);
@@ -361,6 +368,7 @@ class AppSettingsRepository {
       _kScheduleMaxRun,
       _kSavedSelections,
       _kActiveSelection,
+      _kRetention,
       _kCheckpointQueue,
       _kCheckpointCursor,
     ]) {

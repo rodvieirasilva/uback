@@ -319,6 +319,22 @@ class _ScheduleEntryCard extends StatelessWidget {
             onChanged: (value) =>
                 onChanged(entry.copyWith(sourceSelectionId: value ?? '')),
           ),
+          DropdownButtonFormField<int>(
+            key: AppTestKeys.scheduleRecentDays(entry.id),
+            initialValue: const [0, 2, 7, 30].contains(entry.recentDays) ? entry.recentDays : 0,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: l10n.scheduleRecentDaysLabel,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            ),
+            items: [
+              DropdownMenuItem(value: 0, child: Text(l10n.filesAll)),
+              for (final days in const [2, 7, 30])
+                DropdownMenuItem(value: days, child: Text(l10n.filesLastDays(days))),
+            ],
+            onChanged: (value) => onChanged(entry.copyWith(recentDays: value ?? 0)),
+          ),
         ],
       ),
     );

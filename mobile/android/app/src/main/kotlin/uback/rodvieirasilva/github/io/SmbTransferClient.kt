@@ -24,6 +24,8 @@ import java.util.EnumSet
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
+private val SNAPSHOT_DIR_RE = Regex("\\d{8}_\\d{6}")
+
 data class SmbConnectionConfig(
     val host: String,
     val port: Int,
@@ -864,6 +866,45 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
      * Atomically writes and SHA-256 read-back verifies a small metadata file (such as `.uback/state.json`),
      * overwriting the previous version in-place via `.uback.tmp` -> atomic rename.
      */
+    /**
+     * Deletes the oldest timestamped snapshot folders under [remoteDirRel], keeping the
+     * newest [keep]. Returns how many folders were removed (retention setting).
+     */
+    fun pruneSnapshots(remoteDirRel: String, keep: Int): Int {
+        if (keep <= 0) return 0
+        val share = ensureConnected()
+        val normDir = normalizeSmbPath(remoteDirRel)
+        val entries = runCatching { share.list(normDir) }.getOrNull() ?: return 0
+        val stampDirs = entries
+            .filter { entry ->
+                val isDir =
+                    (entry.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+                isDir && SNAPSHOT_DIR_RE.matches(entry.fileName ?: "")
+            }
+            .mapNotNull { it.fileName }
+            .sortedDescending()
+        var pruned = 0
+        for (name in stampDirs.drop(keep)) {
+            touchActivity()
+            deleteRemoteTree(share, "$normDir\\$name")
+            pruned++
+        }
+        return pruned
+    }
+
+    private fun deleteRemoteTree(share: DiskShare, path: String) {
+        val entries = runCatching { share.list(path) }.getOrNull().orEmpty()
+        for (entry in entries) {
+            val name = entry.fileName ?: continue
+            if (name == "." || name == "..") continue
+            val child = "$path\\$name"
+            val isDir =
+                (entry.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+            if (isDir) deleteRemoteTree(share, child) else runCatching { share.rm(child) }
+        }
+        runCatching { share.rmdir(path, false) }
+    }
+
     fun writeSmallFileVerified(remoteDirRel: String, fileName: String, bytes: ByteArray) {
         val activeShare = ensureConnected()
         val normDir = normalizeSmbPath(remoteDirRel)

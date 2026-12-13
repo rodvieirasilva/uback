@@ -4,6 +4,7 @@ import '../core/backup/backup_controller.dart';
 import '../core/backup/native_bridge.dart';
 import '../core/backup/telegram_connect_flow.dart';
 import '../core/config/app_config.dart';
+import '../core/config/retention_settings.dart';
 import '../core/config/schedule_settings.dart';
 import '../core/config/smb_destination_config.dart';
 import '../core/testing/test_keys.dart';
@@ -14,6 +15,7 @@ import 'widgets/connection_banner.dart';
 import 'widgets/connectors_section.dart';
 import 'widgets/custom_folders_section.dart';
 import 'widgets/destinations_section.dart';
+import 'widgets/retention_section.dart';
 import 'widgets/settings_components.dart';
 import 'widgets/settings_sources_section.dart';
 
@@ -48,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<SmbDestinationConfig> _extraDestinations = const [];
   String _telegramAuthState = 'uninitialized';
   ScheduleSettings _schedule = const ScheduleSettings();
+  RetentionSettings _retention = const RetentionSettings();
   String _scheduleStatus = '';
   bool _scheduleRunBusy = false;
 
@@ -74,6 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _deviceOverrideCtrl = TextEditingController(text: s.deviceFolderOverride);
     _schedule = s.schedule;
     _homeSsidCtrl = TextEditingController(text: s.schedule.homeSsid);
+    _retention = s.retention;
     _refreshScheduleStatus();
   }
 
@@ -115,6 +119,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         extraDestinations: List<SmbDestinationConfig>.unmodifiable(_extraDestinations),
         deviceFolderOverride: _deviceOverrideCtrl.text.trim(),
         schedule: _schedule.copyWith(homeSsid: _homeSsidCtrl.text.trim()),
+        retention: _retention,
       );
 
   void _applySettings(AppSettings s) {
@@ -140,6 +145,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _schedule = s.schedule;
       _homeSsidCtrl.text = s.schedule.homeSsid;
+      _retention = s.retention;
     });
     _refreshScheduleStatus();
   }
@@ -393,6 +399,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           statusText: _scheduleStatus,
           runNowBusy: _scheduleRunBusy,
           onRunNow: _schedule.enabled ? _runScheduleNow : null,
+        ),
+        const SettingsSectionDivider(),
+        RetentionSection(
+          retention: _retention,
+          onChanged: (value) => setState(() => _retention = value),
         ),
         const SettingsSectionDivider(),
         SettingsPermissionsSection(

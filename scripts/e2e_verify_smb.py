@@ -172,6 +172,11 @@ def main() -> int:
 
     for name, rel_path in EXPECTED_RELATIVE_PATHS.items():
         remote_path = dest_root / rel_path
+        if not remote_path.exists() and name.endswith(".crypt15"):
+            # Chat databases now live in timestamped snapshot folders.
+            matches = sorted(dest_root.rglob(name))
+            if matches:
+                remote_path = matches[-1]
         if not remote_path.exists():
             raise SystemExit(f"FAIL: Expected SMB file missing: {remote_path}")
         expected_hash = (seed_dir / f"{name}.sha256").read_text(encoding="utf-8").strip()

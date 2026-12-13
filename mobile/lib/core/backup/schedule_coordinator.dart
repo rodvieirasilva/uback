@@ -61,6 +61,7 @@ class ScheduleCoordinator {
         whatsappKey: settings.whatsappKey,
         customFolders: settings.customFolders.map((f) => f.toMap()).toList(),
         sourcesByScheduleId: sourcesByScheduleId,
+        gallerySourceIds: GalleryPresets.gallerySourceIds,
       ),
     );
   }

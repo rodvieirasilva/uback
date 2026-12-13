@@ -46,6 +46,8 @@ class CompileTimeDefaults {
       bool.fromEnvironment('UBACK_SCHEDULE_WIFI_ONLY', defaultValue: true);
   static const bool scheduleGallerySync =
       bool.fromEnvironment('UBACK_SCHEDULE_GALLERY_SYNC', defaultValue: true);
+  static const String scheduleJobsJson =
+      String.fromEnvironment('UBACK_SCHEDULE_JOBS', defaultValue: '');
   static const String appVersion =
       String.fromEnvironment('UBACK_APP_VERSION', defaultValue: '1.3.0');
   static const String buildDate =
@@ -130,7 +132,13 @@ class CompileTimeDefaults {
         wifiOnly: scheduleWifiOnly,
         galleryAutoSync: scheduleGallerySync,
         homeSsid: homeSsid,
+        schedules: _declaredSchedules,
       ),
     );
+  }
+
+  static List<BackupSchedule> get _declaredSchedules {
+    final parsed = BackupSchedule.decodeList(scheduleJobsJson);
+    return parsed.isEmpty ? const [BackupSchedule(id: 'default')] : parsed;
   }
 }

@@ -407,6 +407,12 @@ class MainActivity : FlutterActivity() {
                     s3Config = s3Cfg,
                     smbParallelEnabled = parallelEnabled,
                     trigger = trigger,
+                    retention = (smbMap["retention"] as? Map<*, *>)?.entries
+                        ?.mapNotNull { entry ->
+                            (entry.value as? Number)?.toInt()?.let { entry.key.toString() to it }
+                        }
+                        ?.toMap()
+                        ?: emptyMap(),
                 )
 
                 val intent = Intent(this, BackupForegroundService::class.java).apply {

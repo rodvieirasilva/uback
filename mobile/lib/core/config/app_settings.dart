@@ -3,6 +3,7 @@ import '../backup/media_exporter.dart';
 import '../backup/media_source.dart';
 import '../utils/path_sanitizer.dart';
 import 'custom_folder_config.dart';
+import 'retention_settings.dart';
 import 'schedule_settings.dart';
 import 'smb_destination_config.dart';
 import 'source_selection.dart';
@@ -36,6 +37,7 @@ class AppSettings {
   final ScheduleSettings schedule;
   final List<SourceSelection> savedSelections;
   final String activeSelectionId;
+  final RetentionSettings retention;
 
   const AppSettings({
     this.destinationType = SmbNasDestination.typeId,
@@ -66,6 +68,7 @@ class AppSettings {
     this.schedule = const ScheduleSettings(),
     this.savedSelections = const [],
     this.activeSelectionId = '',
+    this.retention = const RetentionSettings(),
   });
 
   bool isSourceEnabled(String sourceId) => enabledSourceIds.contains(sourceId);
@@ -119,6 +122,7 @@ class AppSettings {
         'username': username.trim(),
         'password': password,
         'domain': domain.trim(),
+        'retention': retention.toMap(),
       };
 
   AppSettings copyWith({
@@ -150,6 +154,7 @@ class AppSettings {
     ScheduleSettings? schedule,
     List<SourceSelection>? savedSelections,
     String? activeSelectionId,
+    RetentionSettings? retention,
   }) {
     return AppSettings(
       destinationType: destinationType ?? this.destinationType,
@@ -180,6 +185,7 @@ class AppSettings {
       schedule: schedule ?? this.schedule,
       savedSelections: savedSelections ?? this.savedSelections,
       activeSelectionId: activeSelectionId ?? this.activeSelectionId,
+      retention: retention ?? this.retention,
     );
   }
 }

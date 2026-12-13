@@ -145,6 +145,26 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
     device = device if isinstance(device, dict) else {}
     schedule = data.get("schedule", {})
     schedule = schedule if isinstance(schedule, dict) else {}
+    jobs = []
+    raw_jobs = schedule.get("jobs")
+    if isinstance(raw_jobs, list):
+        for index, job in enumerate(raw_jobs):
+            if not isinstance(job, dict):
+                continue
+            raw_days = job.get("days", [1, 2, 3, 4, 5, 6, 7])
+            days = []
+            if isinstance(raw_days, list):
+                days = [d for d in (_as_int(x, 0) for x in raw_days) if 1 <= d <= 7]
+            jobs.append(
+                {
+                    "id": str(job.get("id", f"job-{index + 1}")),
+                    "days": days or [1, 2, 3, 4, 5, 6, 7],
+                    "hour": min(23, max(0, _as_int(job.get("hour", 3), 3))),
+                    "minute": min(59, max(0, _as_int(job.get("minute", 0), 0))),
+                    "enabled": bool(job.get("enabled", True)),
+                    "recentDays": max(0, _as_int(job.get("recent_days", 0), 0)),
+                }
+            )
     sources = data.get("sources", {})
     sources = sources if isinstance(sources, dict) else {}
     groups = []
@@ -188,6 +208,7 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_HOME_SSID": str(schedule.get("home_ssid", "")),
         "UBACK_SCHEDULE_WIFI_ONLY": "true" if bool(schedule.get("wifi_only", True)) else "false",
         "UBACK_SCHEDULE_GALLERY_SYNC": "true" if bool(schedule.get("gallery_auto_sync", True)) else "false",
+        "UBACK_SCHEDULE_JOBS": json.dumps(jobs, separators=(",", ":")) if jobs else "",
         "UBACK_SOURCE_TREE": json.dumps(source_tree, separators=(",", ":")) if source_tree else "",
         "UBACK_APP_VERSION": read_pubspec_version(repo_root),
         "UBACK_BUILD_DATE": read_build_date(repo_root),

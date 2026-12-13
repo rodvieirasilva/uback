@@ -36,6 +36,16 @@
   "removeSchedule": "Remove schedule",
   "scheduleSourcesLabel": "Sources",
   "currentSelection": "Current selection",
+  "scheduleRecentDaysLabel": "Files from",
+  "filesAll": "All files",
+  "filesLastDays": "Last {days} days",
+  "@filesLastDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "selections": "Selections",
   "unlockMediaSources": "Unlock media sources",
   "manualSelection": "Manual selection",

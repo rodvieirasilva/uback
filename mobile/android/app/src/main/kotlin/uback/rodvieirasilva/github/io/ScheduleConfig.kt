@@ -12,6 +12,8 @@ data class ScheduleEntry(
     val enabled: Boolean = true,
     /** Resolved source ids for this window (empty = the config's current selection). */
     val sourceIds: Set<String> = emptySet(),
+    /** Only back up files modified in the last N days (0 = everything). */
+    val recentDays: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -20,6 +22,7 @@ data class ScheduleEntry(
         .put("minute", minute)
         .put("enabled", enabled)
         .put("sourceIds", JSONArray(sourceIds.sorted()))
+        .put("recentDays", recentDays)
 
     companion object {
         fun fromJson(obj: JSONObject): ScheduleEntry = ScheduleEntry(
@@ -34,6 +37,7 @@ data class ScheduleEntry(
             minute = obj.optInt("minute", 0).coerceIn(0, 59),
             enabled = obj.optBoolean("enabled", true),
             sourceIds = obj.optJSONArray("sourceIds")?.toStringList()?.toSet() ?: emptySet(),
+            recentDays = obj.optInt("recentDays", 0).coerceAtLeast(0),
         )
 
         fun fromMap(map: Map<*, *>): ScheduleEntry = ScheduleEntry(
@@ -47,6 +51,7 @@ data class ScheduleEntry(
                 ?.mapNotNull { it as? String }
                 ?.toSet()
                 ?: emptySet(),
+            recentDays = ((map["recentDays"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
         )
     }
 }
@@ -70,6 +75,8 @@ data class ScheduleConfig(
     val galleryAutoSync: Boolean = false,
     val sourcePreset: String = "current",
     val enabledSourceIds: Set<String> = emptySet(),
+    /** Fixed gallery preset used by the independent gallery mirror job. */
+    val gallerySourceIds: Set<String> = emptySet(),
     val mode: String = "copy",
     val destinationType: String = "smb_nas",
     val host: String = "",
@@ -82,6 +89,8 @@ data class ScheduleConfig(
     val whatsappKey: String? = null,
     val deviceFolder: String = "android",
     val customFolders: List<CustomFolderSpec> = emptyList(),
+    /** Snapshots to keep per source family (services/whatsapp/contacts/sms/callLogs). */
+    val retention: Map<String, Int> = emptyMap(),
     val savedAtMs: Long = 0L,
 ) {
     val isConfigured: Boolean
@@ -120,6 +129,7 @@ data class ScheduleConfig(
             .put("galleryAutoSync", galleryAutoSync)
             .put("sourcePreset", sourcePreset)
             .put("enabledSourceIds", JSONArray(enabledSourceIds.toList()))
+            .put("gallerySourceIds", JSONArray(gallerySourceIds.toList()))
             .put("mode", mode)
             .put("destinationType", destinationType)
             .put("host", host)
@@ -131,6 +141,7 @@ data class ScheduleConfig(
             .put("password", password)
             .put("whatsappKey", whatsappKey ?: "")
             .put("deviceFolder", deviceFolder)
+            .put("retention", JSONObject(retention))
             .put("savedAtMs", savedAtMs)
         val folders = JSONArray()
         customFolders.forEach { folders.put(it.toJson()) }
@@ -165,6 +176,10 @@ data class ScheduleConfig(
                     ?.mapNotNull { it as? String }
                     ?.toSet()
                     ?: emptySet(),
+                gallerySourceIds = (map["gallerySourceIds"] as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?.toSet()
+                    ?: emptySet(),
                 mode = "copy",
                 destinationType = (map["destinationType"] as? String) ?: "smb_nas",
                 host = (map["host"] as? String)?.trim().orEmpty(),
@@ -179,6 +194,12 @@ data class ScheduleConfig(
                 deviceFolder = (map["deviceFolder"] as? String)?.trim()
                     ?.takeIf { it.isNotEmpty() } ?: "android",
                 customFolders = customFolders,
+                retention = (map["retention"] as? Map<*, *>)?.entries
+                    ?.mapNotNull { entry ->
+                        (entry.value as? Number)?.toInt()?.let { entry.key.toString() to it }
+                    }
+                    ?.toMap()
+                    ?: emptyMap(),
                 savedAtMs = System.currentTimeMillis(),
             )
 
@@ -207,6 +228,8 @@ data class ScheduleConfig(
                 galleryAutoSync = root.optBoolean("galleryAutoSync", false),
                 sourcePreset = root.optString("sourcePreset", "current"),
                 enabledSourceIds = ids,
+                gallerySourceIds = root.optJSONArray("gallerySourceIds")?.toStringList()?.toSet()
+                    ?: emptySet(),
                 mode = root.optString("mode", "copy"),
                 destinationType = root.optString("destinationType", "smb_nas"),
                 host = root.optString("host"),
@@ -219,6 +242,9 @@ data class ScheduleConfig(
                 whatsappKey = root.optString("whatsappKey").takeIf { it.isNotBlank() },
                 deviceFolder = root.optString("deviceFolder", "android"),
                 customFolders = folders,
+                retention = root.optJSONObject("retention")?.let { obj ->
+                    obj.keys().asSequence().associateWith { obj.optInt(it, 0) }
+                } ?: emptyMap(),
                 savedAtMs = root.optLong("savedAtMs", 0L),
             )
         }
