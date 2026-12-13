@@ -5,9 +5,6 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.os.Environment
 import java.io.File
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 /**
  * Persists per-scope WhatsApp incremental delta watermarks.
@@ -138,8 +135,6 @@ object WhatsAppDeltaState {
 object WhatsAppDeltaExporter {
 
     private const val TAG = "UBack"
-    private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
-    private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HHmmss")
 
     private data class ScopeSpec(
         val scope: String,
@@ -295,9 +290,8 @@ object WhatsAppDeltaExporter {
             val maxRowId = msgPlan?.toValue ?: 0L
             val newCount = msgPlan?.rowCount ?: 0L
 
-            val stamp = LocalDate.now().format(dateFmt)
-            val clock = LocalTime.now().format(timeFmt)
-            val deltaFile = File(cacheDir, "msgstore_delta_${stamp}_${clock}_${minRowId}_${maxRowId}.db")
+            val stamp = Timestamps.compact()
+            val deltaFile = File(cacheDir, "msgstore_delta_${stamp}_${minRowId}_${maxRowId}.db")
             runCatching { deltaFile.delete() }
 
             val dstDb = SQLiteDatabase.openOrCreateDatabase(deltaFile, null)
@@ -385,7 +379,7 @@ object WhatsAppDeltaExporter {
                     "(${plans.size} tables, $newCount new messages, _id $minRowId..$maxRowId, ${deltaFile.length()} bytes)",
             )
             return DiscoveredMediaItem(
-                id = "wa_delta_${spec.scope}_${stamp}_${clock}_${minRowId}_${maxRowId}",
+                id = "wa_delta_${spec.scope}_${stamp}_${minRowId}_${maxRowId}",
                 contentUri = null,
                 fileName = deltaFile.name,
                 localPath = deltaFile.absolutePath,

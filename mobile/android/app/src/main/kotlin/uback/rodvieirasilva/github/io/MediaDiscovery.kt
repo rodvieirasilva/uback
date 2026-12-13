@@ -110,8 +110,7 @@ object MediaDiscovery {
         )
 
         // Direct filesystem scan for .nomedia directories, Documents, Downloads, RAW, Telegram, Custom folders.
-        val runStamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
-            .format(java.time.LocalDateTime.now())
+        val runStamp = Timestamps.compact()
         scanDirectRoots(
             enabledSources = enabledSources,
             customFolders = scanFolders,

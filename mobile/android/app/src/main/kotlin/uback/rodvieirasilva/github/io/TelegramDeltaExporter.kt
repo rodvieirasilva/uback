@@ -5,9 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -308,7 +306,7 @@ object TelegramDeltaExporter {
         }
 
         val nowMs = System.currentTimeMillis()
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(nowMs))
+        val stamp = Timestamps.compact(nowMs)
         val outFile = File(context.cacheDir, "telegram_delta_$stamp.db")
         if (outFile.exists()) outFile.delete()
 
