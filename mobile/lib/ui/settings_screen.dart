@@ -16,6 +16,7 @@ import 'widgets/connectors_section.dart';
 import 'widgets/custom_folders_section.dart';
 import 'widgets/destinations_section.dart';
 import 'widgets/retention_section.dart';
+import 'widgets/selections_section.dart';
 import 'widgets/settings_components.dart';
 import 'widgets/settings_sources_section.dart';
 
@@ -399,6 +400,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           statusText: _scheduleStatus,
           runNowBusy: _scheduleRunBusy,
           onRunNow: _schedule.enabled ? _runScheduleNow : null,
+        ),
+        const SettingsSectionDivider(),
+        SelectionsSection(
+          selections: ctrl.savedSelections,
+          activeSelectionId: ctrl.settings.activeSelectionId,
+          onCreate: (name) => ctrl.saveCurrentSelection(name),
+          onApply: ctrl.applySavedSelection,
+          onDelete: ctrl.removeSavedSelection,
         ),
         const SettingsSectionDivider(),
         RetentionSection(

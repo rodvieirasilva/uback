@@ -228,6 +228,13 @@ class _ScheduleEntryCard extends StatelessWidget {
     }
   }
 
+  String? _selectionName() {
+    for (final selection in savedSelections) {
+      if (selection.id == entry.sourceSelectionId) return selection.name;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -250,11 +257,25 @@ class _ScheduleEntryCard extends StatelessWidget {
                 onChanged: (value) => onChanged(entry.copyWith(enabled: value ?? true)),
               ),
               Expanded(
-                child: Text(
-                  l10n.scheduleEntryTitle(index + 1),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.scheduleEntryTitle(index + 1),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Text(
+                      '${entry.daysLabel} · '
+                      '${_selectionName() ?? l10n.currentSelection}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
                 ),
               ),
               TextButton.icon(

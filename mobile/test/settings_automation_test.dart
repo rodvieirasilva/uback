@@ -7,6 +7,7 @@ import 'package:uback/core/config/schedule_settings.dart';
 import 'package:uback/core/config/source_selection.dart';
 import 'package:uback/core/testing/test_keys.dart';
 import 'package:uback/ui/widgets/automation_section.dart';
+import 'package:uback/ui/widgets/selections_section.dart';
 
 /// Only the automation API is exercised; everything else must stay untouched.
 class _ScheduleFakeBridge implements NativeBackupBridge, ScheduleBridge {
@@ -157,6 +158,7 @@ void main() {
       await tester.tap(find.text('Nightly (2)').last);
       await tester.pumpAndSettle();
       expect(schedule.schedules.last.sourceSelectionId, 'sel.nightly');
+      expect(find.textContaining('· Nightly'), findsWidgets);
 
       await tester.ensureVisible(find.byKey(AppTestKeys.scheduleRemove('s1')));
       await tester.tap(find.byKey(AppTestKeys.scheduleRemove('s1')));
@@ -185,6 +187,36 @@ void main() {
       await tester.ensureVisible(find.byKey(AppTestKeys.scheduleRunNow));
       await tester.tap(find.byKey(AppTestKeys.scheduleRunNow));
       expect(ran, isTrue);
+    });
+  });
+
+  group('SelectionsSection', () {
+    testWidgets('renders saved selections and their actions', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SelectionsSection(
+              selections: const [
+                SourceSelection(
+                  id: 'sel.nightly',
+                  name: 'Nightly',
+                  sourceIds: {'camera.images'},
+                ),
+              ],
+              activeSelectionId: 'sel.nightly',
+              onCreate: (name) async =>
+                  SourceSelection.create(name: name, sourceIds: const {}),
+              onApply: (id) async {},
+              onDelete: (id) async {},
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Nightly'), findsOneWidget);
+      expect(find.text('1 sources'), findsOneWidget);
+      expect(find.byKey(AppTestKeys.savedSelectionDelete('sel.nightly')), findsOneWidget);
+      expect(find.byKey(AppTestKeys.saveSelectionButton), findsOneWidget);
     });
   });
 
