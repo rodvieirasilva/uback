@@ -158,9 +158,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _scheduleStatus = _scheduleStatusLabel(status));
   }
 
-  static String _scheduleStatusLabel(Map<String, Object?> status) {
+  String _scheduleStatusLabel(Map<String, Object?> status) {
     if (status['running'] == true) return 'Backup running now';
-    if (status['enabled'] != true) return 'Automation not scheduled';
+    if (status['enabled'] != true) {
+      // The TOML may enable the schedule while the native side has nothing yet.
+      return _schedule.enabled ? 'Press SAVE to activate the schedule' : 'Automation not scheduled';
+    }
     final next = (status['nextRunAtMs'] as num?)?.toInt() ?? 0;
     if (next > 0) {
       final at = DateTime.fromMillisecondsSinceEpoch(next);
