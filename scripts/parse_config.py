@@ -220,7 +220,8 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
                     else None,
                     "rcloneVerify": (
                         str(job["rclone_verify"]).strip().lower()
-                        if str(job.get("rclone_verify", "")).strip().lower() in ("files", "folder")
+                        if str(job.get("rclone_verify", "")).strip().lower()
+                        in ("files", "folder", "none")
                         else None
                     ),
                 }
@@ -271,7 +272,7 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         ),
         "UBACK_RCLONE_VERIFY": (
             str(rclone.get("verify", "files")).strip().lower()
-            if str(rclone.get("verify", "files")).strip().lower() in ("files", "folder")
+            if str(rclone.get("verify", "files")).strip().lower() in ("files", "folder", "none")
             else "files"
         ),
         "UBACK_TELEGRAM_API_ID": str(telegram.get("api_id", "")),

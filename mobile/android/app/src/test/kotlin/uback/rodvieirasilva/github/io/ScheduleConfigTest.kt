@@ -22,7 +22,7 @@ class ScheduleConfigTest {
                     mode = "crop",
                     engine = "rclone",
                     rcloneRoot = true,
-                    rcloneVerify = "folder",
+                    rcloneVerify = "none",
                     rcloneArgs = listOf("--max-age", "2d"),
                 ),
             ),

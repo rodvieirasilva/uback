@@ -93,7 +93,7 @@ wifi_only = true
               engine: 'rclone',
               rcloneRoot: false,
               rcloneArgs: ['--max-age', '2d'],
-              rcloneVerify: 'files',
+              rcloneVerify: 'none',
             ),
           ],
         ),
@@ -143,7 +143,7 @@ wifi_only = true
       expect(out.schedule.schedules.single.engine, 'rclone');
       expect(out.schedule.schedules.single.rcloneRoot, isFalse);
       expect(out.schedule.schedules.single.rcloneArgs, ['--max-age', '2d']);
-      expect(out.schedule.schedules.single.rcloneVerify, 'files');
+      expect(out.schedule.schedules.single.rcloneVerify, 'none');
       expect(out.savedSelections.single.name, 'Gallery');
       expect(out.savedSelections.single.groupIds, {'camera'});
       expect(out.activeSelectionId, 'sel.gallery');

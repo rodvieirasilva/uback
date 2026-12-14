@@ -142,6 +142,7 @@ class BackupSchedule {
         rcloneVerify: switch (map['rcloneVerify']) {
           'files' => 'files',
           'folder' => 'folder',
+          'none' => 'none',
           _ => null,
         },
         rcloneArgs: (map['rcloneArgs'] as List?)
@@ -208,7 +209,8 @@ class ScheduleSettings {
   final bool rcloneRoot;
   final List<String> rcloneArgs;
 
-  /// Post-copy verification scope: "files" (this run) or "folder" (whole tree).
+  /// Post-copy verification scope: "files" (this run), "folder" (whole tree)
+  /// or "none" (trust rclone's own copy checks; crop still verifies).
   final String rcloneVerify;
   final List<BackupSchedule> schedules;
 

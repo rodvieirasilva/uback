@@ -9,7 +9,7 @@ import java.util.UUID
 data class RcloneRun(
     val binary: String,
     val root: Boolean = false,
-    /** Post-copy verification: "files" (this run's writes) or "folder" (whole tree). */
+    /** Post-copy verification: "files" (this run's writes), "folder" (whole tree) or "none". */
     val verify: String = "files",
     val globalArgs: List<String> = emptyList(),
     val jobArgs: List<String> = emptyList(),
@@ -188,6 +188,9 @@ object RcloneBackup {
         verifyAll: Boolean,
     ): Set<String> {
         val toVerify = if (verifyAll) invocation.files.toSet() else copied
+        // "none": trust rclone's own copy checks (it verifies sizes and retries), but
+        // crop still goes through the read-back gate above.
+        if (settings.verify == "none" && !verifyAll) return invocation.files.toSet()
         if (toVerify.isEmpty()) return copied
         val verifyList = File(configFile.parentFile, "${configFile.name}.verify")
         return try {

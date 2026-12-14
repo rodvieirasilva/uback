@@ -69,7 +69,7 @@ data class ScheduleEntry(
             mode = obj.optString("mode").takeIf { it == "copy" || it == "crop" },
             engine = obj.optString("engine").takeIf { it == "smb" || it == "rclone" },
             rcloneRoot = if (obj.has("rcloneRoot")) obj.optBoolean("rcloneRoot") else null,
-            rcloneVerify = obj.optString("rcloneVerify").takeIf { it == "files" || it == "folder" },
+            rcloneVerify = obj.optString("rcloneVerify").takeIf { it in RCLONE_VERIFY_VALUES },
             rcloneArgs = obj.optJSONArray("rcloneArgs")?.toStringList(),
         )
 
@@ -91,7 +91,7 @@ data class ScheduleEntry(
             engine = (map["engine"] as? String)?.takeIf { it == "smb" || it == "rclone" },
             rcloneRoot = map["rcloneRoot"] as? Boolean,
             rcloneVerify = (map["rcloneVerify"] as? String)
-                ?.takeIf { it == "files" || it == "folder" },
+                ?.takeIf { it in RCLONE_VERIFY_VALUES },
             rcloneArgs = (map["rcloneArgs"] as? List<*>)?.mapNotNull { it as? String },
         )
     }
@@ -241,7 +241,7 @@ data class ScheduleConfig(
                     ?.filter { it.isNotBlank() }
                     ?: emptyList(),
                 rcloneVerify = (map["rcloneVerify"] as? String)
-                    ?.takeIf { it == "files" || it == "folder" } ?: "files",
+                    ?.takeIf { it in RCLONE_VERIFY_VALUES } ?: "files",
                 destinationType = (map["destinationType"] as? String) ?: "smb_nas",
                 host = (map["host"] as? String)?.trim().orEmpty(),
                 port = (map["port"] as? Number)?.toInt() ?: 445,
@@ -297,7 +297,7 @@ data class ScheduleConfig(
                 rcloneRoot = root.optBoolean("rcloneRoot", false),
                 rcloneArgs = root.optJSONArray("rcloneArgs")?.toStringList() ?: emptyList(),
                 rcloneVerify = root.optString("rcloneVerify", "files")
-                    .takeIf { it == "files" || it == "folder" } ?: "files",
+                    .takeIf { it in RCLONE_VERIFY_VALUES } ?: "files",
                 destinationType = root.optString("destinationType", "smb_nas"),
                 host = root.optString("host"),
                 port = root.optInt("port", 445),
@@ -345,3 +345,6 @@ private fun CustomFolderSpec.toJson(): JSONObject = JSONObject()
     .put("includeHidden", includeHidden)
     .put("snapshot", snapshot)
     .put("fileSource", fileSource)
+
+/** Accepted rclone read-back scopes: this run's files, the whole tree, or none. */
+private val RCLONE_VERIFY_VALUES = setOf("files", "folder", "none")

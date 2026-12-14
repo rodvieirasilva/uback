@@ -88,7 +88,7 @@ home_ssid = ""
 # enabled = true          # false/absent -> engine unavailable, jobs fall back to smbj
 # path = ""               # optional binary override; default = the bundled one
 # root = false            # run rclone via su (root sources read directly, no staging)
-# verify = "files"        # post-copy read-back: "files" (this run) or "folder" (whole tree)
+# verify = "files"        # post-copy read-back: "files" (this run), "folder" (whole tree), "none" (trust rclone)
 # args = ["--transfers", "16", "--checkers", "16"]
 #   ... { id = "mail", hour = 4, selection = "incremental", engine = "rclone", rclone_root = true, rclone_verify = "folder", rclone_args = ["--max-age", "2d"] },
 

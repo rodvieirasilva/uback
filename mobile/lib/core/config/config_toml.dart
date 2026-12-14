@@ -6,6 +6,9 @@ import 'schedule_settings.dart';
 import 'smb_destination_config.dart';
 import 'source_selection.dart';
 
+/// Accepted rclone read-back scopes ("none" trusts rclone's own copy checks).
+const Set<String> _rcloneVerifyValues = {'files', 'folder', 'none'};
+
 /// Result of importing a TOML config: either settings plus warnings, or errors.
 class ConfigImportResult {
   final AppSettings? settings;
@@ -322,10 +325,8 @@ abstract final class ConfigToml {
           errors.add('Schedule "$id": rclone_args must be a list');
         }
         final jobRcloneVerify = _string(job['rclone_verify']);
-        if (jobRcloneVerify.isNotEmpty &&
-            jobRcloneVerify != 'files' &&
-            jobRcloneVerify != 'folder') {
-          errors.add('Schedule "$id": rclone_verify must be "files" or "folder"');
+        if (jobRcloneVerify.isNotEmpty && !_rcloneVerifyValues.contains(jobRcloneVerify)) {
+          errors.add('Schedule "$id": rclone_verify must be "files", "folder" or "none"');
         }
         jobs.add(
           BackupSchedule(
@@ -341,7 +342,7 @@ abstract final class ConfigToml {
             mode: (jobMode == 'copy' || jobMode == 'crop') ? jobMode : null,
             engine: (jobEngine == 'smb' || jobEngine == 'rclone') ? jobEngine : null,
             rcloneRoot: job['rclone_root'] is bool ? job['rclone_root'] as bool : null,
-            rcloneVerify: (jobRcloneVerify == 'files' || jobRcloneVerify == 'folder')
+            rcloneVerify: _rcloneVerifyValues.contains(jobRcloneVerify)
                 ? jobRcloneVerify
                 : null,
             rcloneArgs: rawJobRcloneArgs is List
@@ -370,8 +371,8 @@ abstract final class ConfigToml {
       errors.add('[rclone]: args must be a list');
     }
     final rcloneVerifyRaw = _string(rcloneMap['verify']);
-    if (rcloneVerifyRaw.isNotEmpty && rcloneVerifyRaw != 'files' && rcloneVerifyRaw != 'folder') {
-      errors.add('[rclone]: verify must be "files" or "folder"');
+    if (rcloneVerifyRaw.isNotEmpty && !_rcloneVerifyValues.contains(rcloneVerifyRaw)) {
+      errors.add('[rclone]: verify must be "files", "folder" or "none"');
     }
     final rcloneArgs = rawRcloneArgs is List
         ? rawRcloneArgs
@@ -435,7 +436,7 @@ abstract final class ConfigToml {
             : current.schedule.rclonePath,
         rcloneRoot: rcloneMap['root'] as bool? ?? current.schedule.rcloneRoot,
         rcloneArgs: rcloneArgs,
-        rcloneVerify: (rcloneVerifyRaw == 'files' || rcloneVerifyRaw == 'folder')
+        rcloneVerify: _rcloneVerifyValues.contains(rcloneVerifyRaw)
             ? rcloneVerifyRaw
             : current.schedule.rcloneVerify,
         schedules: jobs.isEmpty ? current.schedule.schedules : jobs,
