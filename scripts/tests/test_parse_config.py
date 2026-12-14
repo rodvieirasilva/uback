@@ -299,6 +299,23 @@ class DeviceConfigsTest(unittest.TestCase):
         kinds = [e["kind"] for e in config["sources"]["exporters"]]  # type: ignore[index]
         self.assertIn("telegram", kinds)
         self.assertTrue(config["telegram"]["enabled"])  # type: ignore[index]
+        selections = config["selections"]  # type: ignore[index]
+        self.assertEqual(selections["telegram"]["groups"], ["telegram"])
+        jobs = config["schedule"]["jobs"]  # type: ignore[index]
+        daily = next(j for j in jobs if j["id"] == "daily-telegram")
+        self.assertEqual(daily["selection"], "telegram")
+        self.assertEqual(daily["recent_days"], 2)
+        self.assertEqual(next(j for j in jobs if j["id"] == "weekly")["selection"], "everything")
+
+    def test_build_phone_config_whatsapp_daily_window(self) -> None:
+        config = device_configs.build_phone_config(
+            "phone", {"folder": "device-a", "whatsapp_app": "whatsapp"}, {}  # type: ignore[arg-type]
+        )
+        selections = config["selections"]  # type: ignore[index]
+        self.assertEqual(selections["whatsapp"]["groups"], ["whatsapp"])
+        jobs = config["schedule"]["jobs"]  # type: ignore[index]
+        self.assertEqual([j["id"] for j in jobs], ["daily-whatsapp", "weekly"])
+        self.assertNotIn("daily", [j["id"] for j in jobs])
 
 
 class BuildDeviceApksTest(unittest.TestCase):

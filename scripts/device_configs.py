@@ -251,6 +251,13 @@ def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, o
         # keeps working when a phone lacks WhatsApp, Telegram, downloads, etc.
         "everything": {"name": "Everything", "groups": everything_groups},
     }
+    whatsapp_groups = sorted(
+        {str(e.get("app", "whatsapp")) for e in exporters if e.get("kind") == "whatsapp"}
+    )
+    if whatsapp_groups:
+        selections["whatsapp"] = {"name": "WhatsApp", "groups": whatsapp_groups}
+    if any(e.get("kind") == "telegram" for e in exporters):
+        selections["telegram"] = {"name": "Telegram", "groups": ["telegram"]}
     if root_paths:
         # Reference the whole "services" group: it keeps following the tree.
         selections["services"] = {"name": "Services", "groups": ["services"]}
@@ -264,18 +271,42 @@ def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, o
 
 
 def _schedule_jobs(selections: dict[str, dict[str, object]]) -> list[dict[str, object]]:
-    """Nice shared pattern: a daily incremental pass and a weekly full pass."""
-    jobs: list[dict[str, object]] = [
-        {
-            "id": "daily",
-            "days": [1, 2, 3, 4, 5, 6, 7],
-            "hour": 23,
-            "minute": 30,
-            "recent_days": 2,
-            "selection": "everything",
-        },
-        {"id": "weekly", "days": [7], "hour": 3, "minute": 15, "selection": "everything"},
-    ]
+    """Daily incremental chat passes, a weekly full pass and the mail window."""
+    jobs: list[dict[str, object]] = []
+    if "whatsapp" in selections:
+        jobs.append(
+            {
+                "id": "daily-whatsapp",
+                "days": [1, 2, 3, 4, 5, 6, 7],
+                "hour": 23,
+                "minute": 30,
+                "recent_days": 2,
+                "selection": "whatsapp",
+            }
+        )
+    if "telegram" in selections:
+        jobs.append(
+            {
+                "id": "daily-telegram",
+                "days": [1, 2, 3, 4, 5, 6, 7],
+                "hour": 23,
+                "minute": 45,
+                "recent_days": 2,
+                "selection": "telegram",
+            }
+        )
+    if "whatsapp" not in selections and "telegram" not in selections:
+        jobs.append(
+            {
+                "id": "daily",
+                "days": [1, 2, 3, 4, 5, 6, 7],
+                "hour": 23,
+                "minute": 30,
+                "recent_days": 2,
+                "selection": "everything",
+            }
+        )
+    jobs.append({"id": "weekly", "days": [7], "hour": 3, "minute": 15, "selection": "everything"})
     if "incremental" in selections:
         jobs.append(
             {
@@ -380,8 +411,8 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
     schedule.setdefault("gallery_auto_sync", True)
     schedule.setdefault("home_ssid", "")
     selections = _selections_for(exporters)
-    # Same pattern for every phone: daily incremental (last 2 days) + weekly full,
-    # plus a services-only window when the profile has root-backed sources.
+    # Shared pattern: daily incremental chat passes (WhatsApp, Telegram), a weekly
+    # full pass, and an incremental-only mail window on root-backed phones.
     schedule.setdefault("jobs", _schedule_jobs(selections))
 
     groups = dict(GROUPS)
