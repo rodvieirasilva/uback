@@ -223,13 +223,30 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
 ]
 
 def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, object]]:
+    root_paths = [str(e["path"]) for e in exporters if e.get("root") is True]
+    everything_groups = [
+        "camera",
+        "screens",
+        "media",
+        "editors",
+        "snapshots",
+        "downloads",
+        "whatsapp",
+        "whatsapp_business",
+        "telegram",
+        "custom",
+    ]
+    if root_paths:
+        everything_groups.append("services")
     selections: dict[str, dict[str, object]] = {
         "gallery": {
             "name": "Gallery",
             "sources": ["camera.images", "camera.videos", "camera.raw", "screenshots"],
         },
+        # Every top-level group: unknown ids expand to nothing on the phone, so this
+        # keeps working when a phone lacks WhatsApp, Telegram, downloads, etc.
+        "everything": {"name": "Everything", "groups": everything_groups},
     }
-    root_paths = [str(e["path"]) for e in exporters if e.get("root") is True]
     if root_paths:
         # Reference the whole "services" group: it keeps following the tree.
         selections["services"] = {"name": "Services", "groups": ["services"]}
@@ -239,8 +256,15 @@ def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, o
 def _schedule_jobs(selections: dict[str, dict[str, object]]) -> list[dict[str, object]]:
     """Nice shared pattern: a daily incremental pass and a weekly full pass."""
     jobs: list[dict[str, object]] = [
-        {"id": "daily", "days": [1, 2, 3, 4, 5, 6, 7], "hour": 23, "minute": 30, "recent_days": 2},
-        {"id": "weekly", "days": [7], "hour": 3, "minute": 15},
+        {
+            "id": "daily",
+            "days": [1, 2, 3, 4, 5, 6, 7],
+            "hour": 23,
+            "minute": 30,
+            "recent_days": 2,
+            "selection": "everything",
+        },
+        {"id": "weekly", "days": [7], "hour": 3, "minute": 15, "selection": "everything"},
     ]
     if "services" in selections:
         jobs.append(
