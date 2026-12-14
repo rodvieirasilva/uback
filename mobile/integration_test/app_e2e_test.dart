@@ -489,8 +489,8 @@ void main() {
     // Reopen Settings, trigger the worker immediately, then watch it from Home.
     await tester.tap(find.byKey(AppTestKeys.openSettings));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleRunNow));
-    await tester.tap(find.byKey(AppTestKeys.scheduleRunNow));
+    await tester.ensureVisible(find.byKey(AppTestKeys.scheduleRunNow).first);
+    await tester.tap(find.byKey(AppTestKeys.scheduleRunNow).first);
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
