@@ -23,6 +23,7 @@ class BackupSchedulerWorker(
     override suspend fun doWork(): Result {
         val config = ScheduleConfigStore.load(applicationContext)
         if (config == null) {
+            UbackLog.w("UBack", "scheduled run skipped: no sealed config")
             if (ScheduleConfigStore.hasConfig(applicationContext)) {
                 // Key invalidated or data restored elsewhere: stop retrying until reconfigured.
                 ScheduleConfigStore.clear(applicationContext)
@@ -36,7 +37,10 @@ class BackupSchedulerWorker(
         // A one-off "Run now" executes the entry (or the current config) immediately.
         val runNow = inputData.getBoolean(ScheduleWork.KEY_RUN_NOW, scheduleId == ScheduleWork.NOW_ID)
         // Gallery mirroring is independent from the "scheduled backups" master switch.
-        if (!config.enabled && !isGallery) return Result.success()
+        if (!config.enabled && !isGallery) {
+            UbackLog.w("UBack", "scheduled run skipped: schedule disabled (id=$scheduleId)")
+            return Result.success()
+        }
 
         if (!config.isConfigured) {
             ScheduleWork.cancel(applicationContext)
@@ -116,11 +120,17 @@ class BackupSchedulerWorker(
                     ),
                 )
             }
-            if (decision != ScheduleDecision.RUN) return Result.success()
+            if (decision != ScheduleDecision.RUN) {
+                UbackLog.w("UBack", "scheduled run skipped: $decision")
+                return Result.success()
+            }
 
             // One scheduled run at a time: the claim also serializes discovery and
             // root staging, so two windows can never overlap on a long first pass.
-            if (!BackupSessionBus.tryClaimRun()) return Result.success()
+            if (!BackupSessionBus.tryClaimRun()) {
+                UbackLog.w("UBack", "scheduled run skipped: another run is active")
+                return Result.success()
+            }
             var handedOff = false
             try {
                 return runCatching {

@@ -357,6 +357,7 @@ class _ScheduleEntryCard extends StatelessWidget {
             onChanged: (value) =>
                 onChanged(entry.copyWith(sourceSelectionId: value ?? '')),
           ),
+          const SizedBox(height: 12),
           DropdownButtonFormField<int>(
             key: AppTestKeys.scheduleRecentDays(entry.id),
             initialValue: const [0, 2, 7, 30].contains(entry.recentDays) ? entry.recentDays : 0,
