@@ -404,6 +404,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           statusText: _scheduleStatus,
           runNowBusy: _scheduleRunBusy,
           onRunNowFor: _schedule.enabled ? _runScheduleNow : null,
+          // [rclone] enabled means the schedule is TOML-managed: read-only here.
+          readOnly: _schedule.rcloneEnabled,
         ),
         const SettingsSectionDivider(),
         SelectionsSection(

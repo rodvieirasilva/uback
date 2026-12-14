@@ -20,6 +20,10 @@ class AutomationSection extends StatelessWidget {
   final bool runNowBusy;
   final ValueChanged<BackupSchedule>? onRunNowFor;
 
+  /// TOML-managed schedule ([rclone] enabled): every config control is locked,
+  /// Run now stays available.
+  final bool readOnly;
+
   const AutomationSection({
     super.key,
     required this.schedule,
@@ -29,6 +33,7 @@ class AutomationSection extends StatelessWidget {
     required this.statusText,
     this.runNowBusy = false,
     this.onRunNowFor,
+    this.readOnly = false,
   });
 
   static String nextScheduleId(List<BackupSchedule> schedules) {
@@ -70,7 +75,9 @@ class AutomationSection extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.galleryMirrorToggle),
                   value: schedule.galleryAutoSync,
-                  onChanged: (value) => onChanged(schedule.copyWith(galleryAutoSync: value)),
+                  onChanged: readOnly
+                      ? null
+                      : (value) => onChanged(schedule.copyWith(galleryAutoSync: value)),
                 ),
                 Text(
                   schedule.galleryAutoSync ? l10n.galleryMirrorOn : l10n.galleryMirrorOff,
@@ -97,7 +104,7 @@ class AutomationSection extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.scheduleEnable),
                   value: schedule.enabled,
-                  onChanged: (value) => onChanged(schedule.copyWith(enabled: value)),
+                  onChanged: readOnly ? null : (value) => onChanged(schedule.copyWith(enabled: value)),
                 ),
                 if (schedule.enabled) ...[
                   const Divider(height: 12),
@@ -105,6 +112,7 @@ class AutomationSection extends StatelessWidget {
                     _ScheduleEntryCard(
                       index: index,
                       entry: schedule.schedules[index],
+                      readOnly: readOnly,
                       savedSelections: savedSelections,
                       onRunNow: runNowBusy || !schedule.enabled
                           ? null
@@ -124,7 +132,7 @@ class AutomationSection extends StatelessWidget {
                   const SizedBox(height: 4),
                   OutlinedButton.icon(
                     key: AppTestKeys.scheduleAdd,
-                    onPressed: () => onChanged(
+                    onPressed: readOnly ? null : () => onChanged(
                       schedule.copyWith(
                         schedules: [
                           ...schedule.schedules,
@@ -135,7 +143,7 @@ class AutomationSection extends StatelessWidget {
                     icon: const Icon(Icons.add_alarm, size: 18),
                     label: Text(l10n.scheduleAdd),
                   ),
-                  if (schedule.rcloneEnabled) ...[
+                  if (readOnly) ...[
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -161,7 +169,7 @@ class AutomationSection extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     title: Text(l10n.wifiOnly),
                     value: schedule.wifiOnly,
-                    onChanged: (value) => onChanged(schedule.copyWith(wifiOnly: value)),
+                    onChanged: readOnly ? null : (value) => onChanged(schedule.copyWith(wifiOnly: value)),
                   ),
                   SwitchListTile(
                     key: AppTestKeys.scheduleChargingOnly,
@@ -169,11 +177,12 @@ class AutomationSection extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     title: Text(l10n.chargingOnly),
                     value: schedule.chargingOnly,
-                    onChanged: (value) => onChanged(schedule.copyWith(chargingOnly: value)),
+                    onChanged: readOnly ? null : (value) => onChanged(schedule.copyWith(chargingOnly: value)),
                   ),
                   TextField(
                     key: AppTestKeys.scheduleHomeSsid,
                     controller: homeSsidCtrl,
+                    enabled: !readOnly,
                     decoration: InputDecoration(
                       labelText: l10n.homeSsidLabel,
                       helperText: l10n.homeSsidHelper,
@@ -188,9 +197,11 @@ class AutomationSection extends StatelessWidget {
                     max: 50,
                     divisions: 8,
                     label: '${schedule.batteryFloorPercent}%',
-                    onChanged: (value) => onChanged(
-                      schedule.copyWith(batteryFloorPercent: value.round()),
-                    ),
+                    onChanged: readOnly
+                        ? null
+                        : (value) => onChanged(
+                              schedule.copyWith(batteryFloorPercent: value.round()),
+                            ),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -219,6 +230,7 @@ class _ScheduleEntryCard extends StatelessWidget {
   final ValueChanged<BackupSchedule> onChanged;
   final VoidCallback? onRemove;
   final VoidCallback? onRunNow;
+  final bool readOnly;
 
   const _ScheduleEntryCard({
     required this.index,
@@ -227,6 +239,7 @@ class _ScheduleEntryCard extends StatelessWidget {
     required this.onChanged,
     this.onRemove,
     this.onRunNow,
+    this.readOnly = false,
   });
 
   Future<void> _pickTime(BuildContext context) async {
@@ -265,7 +278,9 @@ class _ScheduleEntryCard extends StatelessWidget {
               Checkbox(
                 key: AppTestKeys.scheduleEntryEnabled(entry.id),
                 value: entry.enabled,
-                onChanged: (value) => onChanged(entry.copyWith(enabled: value ?? true)),
+                onChanged: readOnly
+                    ? null
+                    : (value) => onChanged(entry.copyWith(enabled: value ?? true)),
               ),
               Expanded(
                 child: Column(
@@ -291,7 +306,7 @@ class _ScheduleEntryCard extends StatelessWidget {
               ),
               TextButton.icon(
                 key: AppTestKeys.scheduleTime(entry.id),
-                onPressed: () => _pickTime(context),
+                onPressed: readOnly ? null : () => _pickTime(context),
                 icon: const Icon(Icons.access_time, size: 16),
                 label: Text(entry.timeLabel),
               ),
@@ -318,7 +333,7 @@ class _ScheduleEntryCard extends StatelessWidget {
                   key: AppTestKeys.scheduleDay(entry.id, day),
                   label: Text(BackupSchedule.weekdayLabels[day - 1]),
                   selected: entry.weekdays.contains(day),
-                  onSelected: (selected) {
+                  onSelected: readOnly ? null : (selected) {
                     final next = Set<int>.of(entry.weekdays);
                     if (selected) {
                       next.add(day);
@@ -354,8 +369,10 @@ class _ScheduleEntryCard extends StatelessWidget {
                   ),
                 ),
             ],
-            onChanged: (value) =>
-                onChanged(entry.copyWith(sourceSelectionId: value ?? '')),
+            onChanged: readOnly
+                ? null
+                : (value) =>
+                    onChanged(entry.copyWith(sourceSelectionId: value ?? '')),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
@@ -372,7 +389,9 @@ class _ScheduleEntryCard extends StatelessWidget {
               for (final days in const [2, 7, 30])
                 DropdownMenuItem(value: days, child: Text(l10n.filesLastDays(days))),
             ],
-            onChanged: (value) => onChanged(entry.copyWith(recentDays: value ?? 0)),
+            onChanged: readOnly
+                ? null
+                : (value) => onChanged(entry.copyWith(recentDays: value ?? 0)),
           ),
         ],
       ),

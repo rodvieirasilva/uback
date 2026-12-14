@@ -90,6 +90,7 @@ void main() {
             onChanged: (_) {},
             homeSsidCtrl: homeSsidCtrl,
             statusText: '',
+            readOnly: true,
           ),
         ),
       );
@@ -106,6 +107,29 @@ void main() {
         ),
       );
       expect(find.byIcon(Icons.lock_outline), findsNothing);
+    });
+
+    testWidgets('read-only schedule does not emit changes', (tester) async {
+      var changed = false;
+      final homeSsidCtrl = TextEditingController();
+      addTearDown(homeSsidCtrl.dispose);
+
+      await tester.pumpWidget(
+        host(
+          AutomationSection(
+            schedule: const ScheduleSettings(enabled: true, rcloneEnabled: true),
+            onChanged: (_) => changed = true,
+            homeSsidCtrl: homeSsidCtrl,
+            statusText: 'Waiting',
+            readOnly: true,
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(AppTestKeys.scheduleEnable));
+      await tester.pumpAndSettle();
+      expect(changed, isFalse);
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     });
 
     testWidgets('gallery sync exposes the preset dropdown and summary', (tester) async {
