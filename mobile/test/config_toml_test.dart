@@ -74,6 +74,10 @@ wifi_only = true
           galleryAutoSync: true,
           homeSsid: 'Home',
           mode: 'crop',
+          rcloneEnabled: true,
+          rclonePath: '/data/local/tmp/rclone',
+          rcloneRoot: true,
+          rcloneArgs: ['--transfers', '16'],
           schedules: [
             BackupSchedule(
               id: 'daily',
@@ -85,6 +89,9 @@ wifi_only = true
               batchLimit: 0,
               maxRunMinutes: 0,
               mode: 'copy',
+              engine: 'rclone',
+              rcloneRoot: false,
+              rcloneArgs: ['--max-age', '2d'],
             ),
           ],
         ),
@@ -126,6 +133,13 @@ wifi_only = true
       expect(out.schedule.schedules.single.maxRunMinutes, 0);
       expect(out.schedule.mode, 'crop');
       expect(out.schedule.schedules.single.mode, 'copy');
+      expect(out.schedule.rcloneEnabled, isTrue);
+      expect(out.schedule.rclonePath, '/data/local/tmp/rclone');
+      expect(out.schedule.rcloneRoot, isTrue);
+      expect(out.schedule.rcloneArgs, ['--transfers', '16']);
+      expect(out.schedule.schedules.single.engine, 'rclone');
+      expect(out.schedule.schedules.single.rcloneRoot, isFalse);
+      expect(out.schedule.schedules.single.rcloneArgs, ['--max-age', '2d']);
       expect(out.savedSelections.single.name, 'Gallery');
       expect(out.savedSelections.single.groupIds, {'camera'});
       expect(out.activeSelectionId, 'sel.gallery');

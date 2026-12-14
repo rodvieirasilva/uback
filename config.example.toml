@@ -80,6 +80,17 @@ home_ssid = ""
 #   { id = "incremental", days = [1, 2, 3, 4, 5, 6, 7], hour = 4, minute = 15, selection = "incremental", batch_limit = 0, max_run_minutes = 0, mode = "copy" },
 # ]
 
+# Optional rclone transfer engine (hidden from the UI, TOML-only). Build-gated
+# like Telegram: fetch the binary with `mise run fetch-rclone` and build with
+# `-PubackEnableRclone=true`; otherwise jobs fall back to the smbj engine.
+# A job opts in with engine = "rclone" and may override root/args.
+# [rclone]
+# enabled = true          # false/absent -> engine unavailable, jobs fall back to smbj
+# path = ""               # optional binary override; default = the bundled one
+# root = false            # run rclone via su (root sources read directly, no staging)
+# args = ["--transfers", "16", "--checkers", "16"]
+#   ... { id = "mail", hour = 4, selection = "incremental", engine = "rclone", rclone_root = true, rclone_args = ["--max-age", "2d"] },
+
 # Named source sets, referenced by schedule jobs (`selection = "<id>"`) and
 # usable from the app's Selections picker. Ids are the source ids shown in the
 # app tree (built-in leaves or custom-folder ids like custom.data-adb-waxum).

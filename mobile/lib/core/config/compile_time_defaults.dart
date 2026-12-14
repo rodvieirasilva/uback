@@ -27,6 +27,14 @@ class CompileTimeDefaults {
       String.fromEnvironment('UBACK_WHATSAPP_KEY', defaultValue: '');
   static const bool enableTelegram =
       bool.fromEnvironment('UBACK_ENABLE_TELEGRAM', defaultValue: true);
+  static const bool enableRclone =
+      bool.fromEnvironment('UBACK_ENABLE_RCLONE', defaultValue: false);
+  static const String rclonePath =
+      String.fromEnvironment('UBACK_RCLONE_PATH', defaultValue: '');
+  static const bool rcloneRoot =
+      bool.fromEnvironment('UBACK_RCLONE_ROOT', defaultValue: false);
+  static const String rcloneArgsJson =
+      String.fromEnvironment('UBACK_RCLONE_ARGS', defaultValue: '');
   static const String telegramApiId =
       String.fromEnvironment('UBACK_TELEGRAM_API_ID', defaultValue: '');
   static const String telegramApiHash =
@@ -138,6 +146,10 @@ class CompileTimeDefaults {
         mode: scheduleMode,
         galleryAutoSync: scheduleGallerySync,
         homeSsid: homeSsid,
+        rcloneEnabled: enableRclone,
+        rclonePath: rclonePath,
+        rcloneRoot: rcloneRoot,
+        rcloneArgs: BackupSchedule.decodeArgs(rcloneArgsJson),
         schedules: _declaredSchedules,
       ),
       savedSelections: SourceSelection.decodeList(selectionsJson),

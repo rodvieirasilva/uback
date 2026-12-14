@@ -19,6 +19,12 @@ data class ScheduleEntry(
     val maxRunMinutes: Int? = null,
     /** Per-window mode override: "copy" or "crop" (null = inherit). */
     val mode: String? = null,
+    /** Per-window transfer engine: "smb" or "rclone" (null = inherit). */
+    val engine: String? = null,
+    /** Per-window override for running rclone through su (null = inherit). */
+    val rcloneRoot: Boolean? = null,
+    /** Extra rclone flags appended after the generated ones. */
+    val rcloneArgs: List<String>? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -32,6 +38,9 @@ data class ScheduleEntry(
             batchLimit?.let { put("batchLimit", it) }
             maxRunMinutes?.let { put("maxRunMinutes", it) }
             mode?.let { put("mode", it) }
+            engine?.let { put("engine", it) }
+            rcloneRoot?.let { put("rcloneRoot", it) }
+            rcloneArgs?.let { put("rcloneArgs", JSONArray(it)) }
         }
 
     companion object {
@@ -55,6 +64,9 @@ data class ScheduleEntry(
                 null
             },
             mode = obj.optString("mode").takeIf { it == "copy" || it == "crop" },
+            engine = obj.optString("engine").takeIf { it == "smb" || it == "rclone" },
+            rcloneRoot = if (obj.has("rcloneRoot")) obj.optBoolean("rcloneRoot") else null,
+            rcloneArgs = obj.optJSONArray("rcloneArgs")?.toStringList(),
         )
 
         fun fromMap(map: Map<*, *>): ScheduleEntry = ScheduleEntry(
@@ -72,6 +84,9 @@ data class ScheduleEntry(
             batchLimit = (map["batchLimit"] as? Number)?.toInt()?.coerceAtLeast(0),
             maxRunMinutes = (map["maxRunMinutes"] as? Number)?.toInt()?.coerceAtLeast(0),
             mode = (map["mode"] as? String)?.takeIf { it == "copy" || it == "crop" },
+            engine = (map["engine"] as? String)?.takeIf { it == "smb" || it == "rclone" },
+            rcloneRoot = map["rcloneRoot"] as? Boolean,
+            rcloneArgs = (map["rcloneArgs"] as? List<*>)?.mapNotNull { it as? String },
         )
     }
 }
@@ -98,6 +113,11 @@ data class ScheduleConfig(
     /** Fixed gallery preset used by the independent gallery mirror job. */
     val gallerySourceIds: Set<String> = emptySet(),
     val mode: String = "copy",
+    /** rclone engine defaults from `[rclone]` (the build flag still gates it). */
+    val rcloneEnabled: Boolean = false,
+    val rclonePath: String = "",
+    val rcloneRoot: Boolean = false,
+    val rcloneArgs: List<String> = emptyList(),
     val destinationType: String = "smb_nas",
     val host: String = "",
     val port: Int = 445,
@@ -151,6 +171,10 @@ data class ScheduleConfig(
             .put("enabledSourceIds", JSONArray(enabledSourceIds.toList()))
             .put("gallerySourceIds", JSONArray(gallerySourceIds.toList()))
             .put("mode", mode)
+            .put("rcloneEnabled", rcloneEnabled)
+            .put("rclonePath", rclonePath)
+            .put("rcloneRoot", rcloneRoot)
+            .put("rcloneArgs", JSONArray(rcloneArgs))
             .put("destinationType", destinationType)
             .put("host", host)
             .put("port", port)
@@ -186,9 +210,9 @@ data class ScheduleConfig(
                 batteryFloorPercent = ((map["batteryFloorPercent"] as? Number)?.toInt() ?: 20)
                     .coerceIn(0, 100),
                 maxRunMinutes = ((map["maxRunMinutes"] as? Number)?.toInt() ?: 30)
-                    .coerceAtLeast(1),
+                    .coerceAtLeast(0),
                 batchLimit = ((map["batchLimit"] as? Number)?.toInt() ?: 200)
-                    .coerceAtLeast(1),
+                    .coerceAtLeast(0),
                 galleryAutoSync = map["galleryAutoSync"] as? Boolean ?: false,
                 sourcePreset = (map["sourcePreset"] as? String)?.trim().orEmpty()
                     .ifEmpty { "current" },
@@ -200,7 +224,13 @@ data class ScheduleConfig(
                     ?.mapNotNull { it as? String }
                     ?.toSet()
                     ?: emptySet(),
-                mode = "copy",
+                mode = (map["mode"] as? String)?.takeIf { it == "crop" } ?: "copy",
+                rcloneEnabled = map["rcloneEnabled"] as? Boolean ?: false,
+                rclonePath = (map["rclonePath"] as? String)?.trim().orEmpty(),
+                rcloneRoot = map["rcloneRoot"] as? Boolean ?: false,
+                rcloneArgs = (map["rcloneArgs"] as? List<*>)?.mapNotNull { it as? String }
+                    ?.filter { it.isNotBlank() }
+                    ?: emptyList(),
                 destinationType = (map["destinationType"] as? String) ?: "smb_nas",
                 host = (map["host"] as? String)?.trim().orEmpty(),
                 port = (map["port"] as? Number)?.toInt() ?: 445,
@@ -251,6 +281,10 @@ data class ScheduleConfig(
                 gallerySourceIds = root.optJSONArray("gallerySourceIds")?.toStringList()?.toSet()
                     ?: emptySet(),
                 mode = root.optString("mode", "copy"),
+                rcloneEnabled = root.optBoolean("rcloneEnabled", false),
+                rclonePath = root.optString("rclonePath"),
+                rcloneRoot = root.optBoolean("rcloneRoot", false),
+                rcloneArgs = root.optJSONArray("rcloneArgs")?.toStringList() ?: emptyList(),
                 destinationType = root.optString("destinationType", "smb_nas"),
                 host = root.optString("host"),
                 port = root.optInt("port", 445),
@@ -283,6 +317,8 @@ private fun customFolderFromJson(obj: JSONObject): CustomFolderSpec? = CustomFol
         "mediaKinds" to (obj.optJSONArray("mediaKinds")?.toStringList() ?: emptyList<String>()),
         "rootBacked" to obj.optBoolean("rootBacked", false),
         "includeHidden" to obj.optBoolean("includeHidden", false),
+        "snapshot" to obj.optBoolean("snapshot", true),
+        "fileSource" to obj.optBoolean("fileSource", false),
     ),
 )
 
@@ -294,3 +330,5 @@ private fun CustomFolderSpec.toJson(): JSONObject = JSONObject()
     .put("mediaKinds", JSONArray(mediaKinds.toList()))
     .put("rootBacked", rootBacked)
     .put("includeHidden", includeHidden)
+    .put("snapshot", snapshot)
+    .put("fileSource", fileSource)

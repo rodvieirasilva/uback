@@ -23,6 +23,10 @@ run = "python3 scripts/device_configs.py"
 description = "Build per-phone release APK(s); pass phone names, e.g. `mise run build-phone rodrigos23fe`"
 run = "python3 scripts/build_device_apks.py"
 
+[tasks.fetch-rclone]
+description = "Fetch the pinned rclone arm64 binary for the optional rclone engine"
+run = "scripts/fetch_rclone.sh"
+
 [tasks.test-scripts]
 description = "Run Python unit tests for config/build scripts"
 run = "python3 -m unittest discover -s scripts/tests -t scripts -v"

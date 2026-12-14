@@ -146,8 +146,14 @@ class ParseConfigTest(unittest.TestCase):
             'mode = "crop"\n'
             'jobs = [\n'
             '  { id = "daily", days = [1, 2], hour = 23, minute = 30, recent_days = 2, batch_limit = 0 },\n'
-            '  { id = "services", hour = 4, selection = "gallery", max_run_minutes = 0, mode = "copy" },\n'
+            '  { id = "services", hour = 4, selection = "gallery", max_run_minutes = 0, mode = "copy", engine = "rclone", rclone_root = true, rclone_args = ["--max-age", "2d"] },\n'
             ']\n'
+            '\n'
+            '[rclone]\n'
+            'enabled = true\n'
+            'path = "/data/local/tmp/rclone"\n'
+            'root = true\n'
+            'args = ["--transfers", "16"]\n'
         )
         data = parse_config.load_config(self.config_path)
         defines = parse_config.build_defines(self.root, data)
@@ -166,6 +172,13 @@ class ParseConfigTest(unittest.TestCase):
         self.assertIsNone(jobs[1]["batchLimit"])
         self.assertEqual(jobs[1]["mode"], "copy")
         self.assertEqual(defines["UBACK_SCHEDULE_MODE"], "crop")
+        self.assertEqual(jobs[1]["engine"], "rclone")
+        self.assertEqual(jobs[1]["rcloneRoot"], True)
+        self.assertEqual(jobs[1]["rcloneArgs"], ["--max-age", "2d"])
+        self.assertEqual(defines["UBACK_ENABLE_RCLONE"], "true")
+        self.assertEqual(defines["UBACK_RCLONE_PATH"], "/data/local/tmp/rclone")
+        self.assertEqual(defines["UBACK_RCLONE_ROOT"], "true")
+        self.assertEqual(json.loads(defines["UBACK_RCLONE_ARGS"]), ["--transfers", "16"])
 
     def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
         data = parse_config.load_config(self.config_path, "")
@@ -177,6 +190,7 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(defines["UBACK_WHATSAPP_KEY"], "")
         self.assertEqual(defines["UBACK_SCHEDULE_WIFI_ONLY"], "true")
         self.assertEqual(defines["UBACK_SCHEDULE_GALLERY_SYNC"], "true")
+        self.assertEqual(defines["UBACK_ENABLE_RCLONE"], "false")
 
     def test_whatsapp_key_override_from_env_is_used_without_touching_config(self) -> None:
         data = parse_config.load_config(self.config_path, "")

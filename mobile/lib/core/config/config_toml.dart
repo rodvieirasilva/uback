@@ -103,6 +103,15 @@ abstract final class ConfigToml {
       if (job.mode != null) {
         out.writeln('mode = ${_value(job.mode)}');
       }
+      if (job.engine != null) {
+        out.writeln('engine = ${_value(job.engine)}');
+      }
+      if (job.rcloneRoot != null) {
+        out.writeln('rclone_root = ${_value(job.rcloneRoot)}');
+      }
+      if (job.rcloneArgs != null) {
+        out.writeln('rclone_args = ${_value(job.rcloneArgs)}');
+      }
       if (job.batchLimit != null) {
         out.writeln('batch_limit = ${_value(job.batchLimit)}');
       }
@@ -111,6 +120,14 @@ abstract final class ConfigToml {
       }
       out.writeln();
     }
+
+    out
+      ..writeln('[rclone]')
+      ..writeln('enabled = ${_value(settings.schedule.rcloneEnabled)}')
+      ..writeln('path = ${_value(settings.schedule.rclonePath)}')
+      ..writeln('root = ${_value(settings.schedule.rcloneRoot)}')
+      ..writeln('args = ${_value(settings.schedule.rcloneArgs)}')
+      ..writeln();
 
     out
       ..writeln('[selections]')
@@ -292,6 +309,14 @@ abstract final class ConfigToml {
         if (jobMode.isNotEmpty && jobMode != 'copy' && jobMode != 'crop') {
           errors.add('Schedule "$id": mode must be "copy" or "crop"');
         }
+        final jobEngine = _string(job['engine']);
+        if (jobEngine.isNotEmpty && jobEngine != 'smb' && jobEngine != 'rclone') {
+          errors.add('Schedule "$id": engine must be "smb" or "rclone"');
+        }
+        final rawJobRcloneArgs = job['rclone_args'];
+        if (rawJobRcloneArgs != null && rawJobRcloneArgs is! List) {
+          errors.add('Schedule "$id": rclone_args must be a list');
+        }
         jobs.add(
           BackupSchedule(
             id: id,
@@ -304,6 +329,14 @@ abstract final class ConfigToml {
             batchLimit: jobBatchLimit?.clamp(0, 100000),
             maxRunMinutes: jobMaxRun?.clamp(0, 10080),
             mode: (jobMode == 'copy' || jobMode == 'crop') ? jobMode : null,
+            engine: (jobEngine == 'smb' || jobEngine == 'rclone') ? jobEngine : null,
+            rcloneRoot: job['rclone_root'] is bool ? job['rclone_root'] as bool : null,
+            rcloneArgs: rawJobRcloneArgs is List
+                ? rawJobRcloneArgs
+                    .whereType<String>()
+                    .where((a) => a.trim().isNotEmpty)
+                    .toList(growable: false)
+                : null,
           ),
         );
       }
@@ -317,6 +350,18 @@ abstract final class ConfigToml {
     if (telegramWanted && !telegramSupported) {
       errors.add('Telegram is configured but this UBack build does not support it.');
     }
+
+    final rcloneMap = _map(data['rclone']);
+    final rawRcloneArgs = rcloneMap['args'];
+    if (rawRcloneArgs != null && rawRcloneArgs is! List) {
+      errors.add('[rclone]: args must be a list');
+    }
+    final rcloneArgs = rawRcloneArgs is List
+        ? rawRcloneArgs
+            .whereType<String>()
+            .where((a) => a.trim().isNotEmpty)
+            .toList(growable: false)
+        : current.schedule.rcloneArgs;
 
     final retentionMap = _map(data['retention']);
     final backupMap = _map(data['backup']);
@@ -367,6 +412,12 @@ abstract final class ConfigToml {
         batchLimit: ((scheduleMap['batch_limit'] as num?)?.toInt() ?? 200).clamp(0, 100000),
         maxRunMinutes: ((scheduleMap['max_run_minutes'] as num?)?.toInt() ?? 30).clamp(0, 10080),
         mode: (scheduleMode == 'copy' || scheduleMode == 'crop') ? scheduleMode : 'copy',
+        rcloneEnabled: rcloneMap['enabled'] as bool? ?? current.schedule.rcloneEnabled,
+        rclonePath: rcloneMap.containsKey('path')
+            ? _string(rcloneMap['path'])
+            : current.schedule.rclonePath,
+        rcloneRoot: rcloneMap['root'] as bool? ?? current.schedule.rcloneRoot,
+        rcloneArgs: rcloneArgs,
         schedules: jobs.isEmpty ? current.schedule.schedules : jobs,
       ),
       retention: RetentionSettings(

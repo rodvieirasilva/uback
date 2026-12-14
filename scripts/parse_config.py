@@ -141,6 +141,8 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
     whatsapp = data.get("whatsapp", {})
     whatsapp = whatsapp if isinstance(whatsapp, dict) else {}
     telegram = dict(data.get("telegram", {})) if isinstance(data.get("telegram"), dict) else {}
+    rclone = data.get("rclone", {})
+    rclone = rclone if isinstance(rclone, dict) else {}
     device = data.get("device", {})
     device = device if isinstance(device, dict) else {}
     schedule = data.get("schedule", {})
@@ -203,6 +205,19 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
                         if str(job.get("mode", "")).strip().lower() in ("copy", "crop")
                         else None
                     ),
+                    "engine": (
+                        str(job["engine"]).strip().lower()
+                        if str(job.get("engine", "")).strip().lower() in ("smb", "rclone")
+                        else None
+                    ),
+                    "rcloneRoot": job.get("rclone_root")
+                    if isinstance(job.get("rclone_root"), bool)
+                    else None,
+                    "rcloneArgs": [
+                        str(arg) for arg in job["rclone_args"] if str(arg).strip()
+                    ]
+                    if isinstance(job.get("rclone_args"), list)
+                    else None,
                 }
             )
     sources = data.get("sources", {})
@@ -240,6 +255,15 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_DESTINATIONS": json.dumps(destinations, separators=(",", ":")) if destinations else "",
         "UBACK_WHATSAPP_KEY": whatsapp_key,
         "UBACK_ENABLE_TELEGRAM": "true" if bool(telegram.get("enabled", True)) else "false",
+        "UBACK_ENABLE_RCLONE": "true" if bool(rclone.get("enabled", False)) else "false",
+        "UBACK_RCLONE_PATH": str(rclone.get("path", "")),
+        "UBACK_RCLONE_ROOT": "true" if bool(rclone.get("root", False)) else "false",
+        "UBACK_RCLONE_ARGS": json.dumps(
+            [str(arg) for arg in rclone.get("args", []) if str(arg).strip()]
+            if isinstance(rclone.get("args"), list)
+            else [],
+            separators=(",", ":"),
+        ),
         "UBACK_TELEGRAM_API_ID": str(telegram.get("api_id", "")),
         "UBACK_TELEGRAM_API_HASH": str(telegram.get("api_hash", "")),
         "UBACK_TELEGRAM_PHONE": str(telegram.get("phone_number", "")),

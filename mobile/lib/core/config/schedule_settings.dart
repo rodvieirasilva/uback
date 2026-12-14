@@ -24,6 +24,15 @@ class BackupSchedule {
   /// Per-window transfer mode override: "copy" or "crop" (null = inherit).
   final String? mode;
 
+  /// Transfer engine override: "smb" or "rclone" (null = inherit).
+  final String? engine;
+
+  /// Per-window override for running rclone through su (null = inherit).
+  final bool? rcloneRoot;
+
+  /// Extra rclone flags for this window, appended after the generated ones.
+  final List<String>? rcloneArgs;
+
   const BackupSchedule({
     required this.id,
     this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
@@ -35,6 +44,9 @@ class BackupSchedule {
     this.batchLimit,
     this.maxRunMinutes,
     this.mode,
+    this.engine,
+    this.rcloneRoot,
+    this.rcloneArgs,
   });
 
   static const List<String> weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -59,6 +71,9 @@ class BackupSchedule {
     int? batchLimit,
     int? maxRunMinutes,
     String? mode,
+    String? engine,
+    bool? rcloneRoot,
+    List<String>? rcloneArgs,
   }) =>
       BackupSchedule(
         id: id,
@@ -71,6 +86,9 @@ class BackupSchedule {
         batchLimit: batchLimit ?? this.batchLimit,
         maxRunMinutes: maxRunMinutes ?? this.maxRunMinutes,
         mode: mode ?? this.mode,
+        engine: engine ?? this.engine,
+        rcloneRoot: rcloneRoot ?? this.rcloneRoot,
+        rcloneArgs: rcloneArgs ?? this.rcloneArgs,
       );
 
   Map<String, Object?> toMap() => {
@@ -84,6 +102,9 @@ class BackupSchedule {
         if (batchLimit != null) 'batchLimit': batchLimit,
         if (maxRunMinutes != null) 'maxRunMinutes': maxRunMinutes,
         if (mode != null) 'mode': mode,
+        if (engine != null) 'engine': engine,
+        if (rcloneRoot != null) 'rcloneRoot': rcloneRoot,
+        if (rcloneArgs != null) 'rcloneArgs': rcloneArgs,
       };
 
   factory BackupSchedule.fromMap(Map<String, dynamic> map) => BackupSchedule(
@@ -105,10 +126,35 @@ class BackupSchedule {
           'crop' => 'crop',
           _ => null,
         },
+        engine: switch (map['engine']) {
+          'smb' => 'smb',
+          'rclone' => 'rclone',
+          _ => null,
+        },
+        rcloneRoot: map['rcloneRoot'] is bool ? map['rcloneRoot'] as bool : null,
+        rcloneArgs: (map['rcloneArgs'] as List?)
+            ?.whereType<String>()
+            .where((a) => a.trim().isNotEmpty)
+            .toList(growable: false),
       );
 
   static String encodeList(List<BackupSchedule> schedules) =>
       jsonEncode(schedules.map((e) => e.toMap()).toList());
+
+  /// Decodes a JSON string list (e.g. rclone args from the build config).
+  static List<String> decodeArgs(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<String>()
+          .where((a) => a.trim().isNotEmpty)
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
 
   static List<BackupSchedule> decodeList(String? raw) {
     if (raw == null || raw.trim().isEmpty) return const [];
@@ -143,6 +189,12 @@ class ScheduleSettings {
   /// Transfer mode for scheduled runs: "copy" (default) or "crop" (delete after
   /// the SHA-256 verification). Jobs may override it individually.
   final String mode;
+
+  /// rclone engine defaults from `[rclone]` (engine still gated at build time).
+  final bool rcloneEnabled;
+  final String rclonePath;
+  final bool rcloneRoot;
+  final List<String> rcloneArgs;
   final List<BackupSchedule> schedules;
 
   const ScheduleSettings({
@@ -155,6 +207,10 @@ class ScheduleSettings {
     this.batchLimit = 200,
     this.maxRunMinutes = 30,
     this.mode = 'copy',
+    this.rcloneEnabled = false,
+    this.rclonePath = '',
+    this.rcloneRoot = false,
+    this.rcloneArgs = const [],
     this.schedules = const [BackupSchedule(id: 'default')],
   });
 
@@ -168,6 +224,10 @@ class ScheduleSettings {
     int? batchLimit,
     int? maxRunMinutes,
     String? mode,
+    bool? rcloneEnabled,
+    String? rclonePath,
+    bool? rcloneRoot,
+    List<String>? rcloneArgs,
     List<BackupSchedule>? schedules,
   }) {
     return ScheduleSettings(
@@ -180,6 +240,10 @@ class ScheduleSettings {
       batchLimit: batchLimit ?? this.batchLimit,
       maxRunMinutes: maxRunMinutes ?? this.maxRunMinutes,
       mode: mode ?? this.mode,
+      rcloneEnabled: rcloneEnabled ?? this.rcloneEnabled,
+      rclonePath: rclonePath ?? this.rclonePath,
+      rcloneRoot: rcloneRoot ?? this.rcloneRoot,
+      rcloneArgs: rcloneArgs ?? this.rcloneArgs,
       schedules: schedules ?? this.schedules,
     );
   }
@@ -217,6 +281,10 @@ class ScheduleSettings {
       'maxRunMinutes': maxRunMinutes,
       'batchLimit': batchLimit,
       'mode': mode,
+      'rcloneEnabled': rcloneEnabled,
+      'rclonePath': rclonePath,
+      'rcloneRoot': rcloneRoot,
+      'rcloneArgs': rcloneArgs,
       'galleryAutoSync': galleryAutoSync,
       'enabledSourceIds': sortedIds,
       'gallerySourceIds': (gallerySourceIds.toList()..sort()),

@@ -35,6 +35,17 @@ android {
         versionCode = computeVersionCode(flutter.versionName)
         versionName = flutter.versionName.substringBefore('+')
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Optional rclone engine: -PubackEnableRclone=true packages the binary and
+        // enables the code path; off by default, like the Telegram build gate.
+        buildConfigField(
+            "boolean",
+            "ENABLE_RCLONE",
+            "${project.findProperty("ubackEnableRclone") ?: false}",
+        )
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
@@ -70,6 +81,10 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // The rclone binary only ships when -PubackEnableRclone=true.
+            if (project.findProperty("ubackEnableRclone") != "true") {
+                excludes += "**/librclone.so"
+            }
         }
         resources {
             excludes += setOf(
