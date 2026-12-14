@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -46,6 +47,22 @@ class BackupSchedulerWorker(
         val maxRunMinutes = scheduleEntry?.maxRunMinutes ?: config.maxRunMinutes
         val mode = scheduleEntry?.mode ?: config.mode.takeIf { it == "crop" } ?: "copy"
         val effectiveBatchLimit = batchLimit.takeIf { it > 0 } ?: Int.MAX_VALUE
+        // Root-backed transfer inside the root process (AIDL): no staging copy.
+        // Gated by the build flag, the TOML flag and an actual su grant - a normal
+        // unrooted phone just falls back to smbj.
+        val rootRequested = scheduleEntry?.engine == "rootservice"
+        val suGranted = if (rootRequested) {
+            runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+        } else {
+            false
+        }
+        val useRootService = rootRequested &&
+            BuildConfig.ENABLE_ROOT_SERVICE &&
+            config.rootServiceEnabled &&
+            suGranted
+        if (rootRequested && !useRootService) {
+            UbackLog.w("UBack", "root service requested but unavailable; falling back to smbj")
+        }
         // Optional rclone engine: TOML-only, build-gated. Falls back to smbj.
         val engine = RcloneArgs.resolveEngine(
             jobEngine = scheduleEntry?.engine,
@@ -87,9 +104,13 @@ class BackupSchedulerWorker(
                         chargingOnly = config.chargingOnly,
                         batteryFloorPercent = config.batteryFloorPercent,
                         backupRunning = BackupSessionBus.isRunning.get(),
+                        // Unreadable SSID (no location permission) = unknown, never a skip.
                         homeSsidMatched = config.homeSsid
                             ?.takeIf { it.isNotBlank() }
-                            ?.let { HomeNetworkProbe.currentSsid(applicationContext) == it },
+                            ?.let { wanted ->
+                                HomeNetworkProbe.currentSsid(applicationContext)
+                                    ?.let { it == wanted }
+                            },
                     ),
                 )
             }
@@ -114,6 +135,8 @@ class BackupSchedulerWorker(
                             customFolders = config.customFolders,
                             perSourceLimit = effectiveBatchLimit,
                             whatsappKey = config.whatsappKey,
+                            // rclone-root / root service read the original paths: no staging copy.
+                            rootStaging = !useRootService && rclone?.root != true,
                         )
                         val recentDays = if (isGallery) 0 else scheduleEntry?.recentDays ?: 0
                         val cutoffMs = if (recentDays > 0) {
@@ -143,6 +166,7 @@ class BackupSchedulerWorker(
                         // mirror boundary may advance afterwards.
                         stageBoundaryCommit = effectiveBatchLimit == Int.MAX_VALUE,
                         rclone = rclone,
+                        useRootService = useRootService,
                     )
                     ContextCompat.startForegroundService(
                         applicationContext,

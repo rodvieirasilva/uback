@@ -155,6 +155,9 @@ class ParseConfigTest(unittest.TestCase):
             'root = true\n'
             'verify = "folder"\n'
             'args = ["--transfers", "16"]\n'
+            '\n'
+            '[rootservice]\n'
+            'enabled = true\n'
         )
         data = parse_config.load_config(self.config_path)
         defines = parse_config.build_defines(self.root, data)
@@ -181,6 +184,7 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(defines["UBACK_RCLONE_ROOT"], "true")
         self.assertEqual(json.loads(defines["UBACK_RCLONE_ARGS"]), ["--transfers", "16"])
         self.assertEqual(defines["UBACK_RCLONE_VERIFY"], "folder")
+        self.assertEqual(defines["UBACK_ENABLE_ROOT_SERVICE"], "true")
 
     def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
         data = parse_config.load_config(self.config_path, "")
@@ -194,6 +198,7 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(defines["UBACK_SCHEDULE_GALLERY_SYNC"], "true")
         self.assertEqual(defines["UBACK_ENABLE_RCLONE"], "false")
         self.assertEqual(defines["UBACK_RCLONE_VERIFY"], "files")
+        self.assertEqual(defines["UBACK_ENABLE_ROOT_SERVICE"], "false")
 
     def test_whatsapp_key_override_from_env_is_used_without_touching_config(self) -> None:
         data = parse_config.load_config(self.config_path, "")

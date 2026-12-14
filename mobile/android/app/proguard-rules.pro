@@ -15,3 +15,11 @@
 -keep class * extends androidx.work.ListenableWorker {
     <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+
+# libsu: the root service is loaded by app_process, not the app class loader.
+-keep class com.topjohnwu.superuser.** { *; }
+-keep class uback.rodvieirasilva.github.io.BackupRootService { *; }
+-keep class uback.rodvieirasilva.github.io.IBackupRootService { *; }
+-keep class uback.rodvieirasilva.github.io.IBackupRootService$* { *; }
+-keep class uback.rodvieirasilva.github.io.IBackupCallback { *; }
+-keep class uback.rodvieirasilva.github.io.IBackupCallback$* { *; }

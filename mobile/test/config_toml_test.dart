@@ -79,6 +79,7 @@ wifi_only = true
           rcloneRoot: true,
           rcloneArgs: ['--transfers', '16'],
           rcloneVerify: 'folder',
+          rootServiceEnabled: true,
           schedules: [
             BackupSchedule(
               id: 'daily',
@@ -140,6 +141,7 @@ wifi_only = true
       expect(out.schedule.rcloneRoot, isTrue);
       expect(out.schedule.rcloneArgs, ['--transfers', '16']);
       expect(out.schedule.rcloneVerify, 'folder');
+      expect(out.schedule.rootServiceEnabled, isTrue);
       expect(out.schedule.schedules.single.engine, 'rclone');
       expect(out.schedule.schedules.single.rcloneRoot, isFalse);
       expect(out.schedule.schedules.single.rcloneArgs, ['--max-age', '2d']);

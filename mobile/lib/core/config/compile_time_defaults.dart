@@ -29,6 +29,8 @@ class CompileTimeDefaults {
       bool.fromEnvironment('UBACK_ENABLE_TELEGRAM', defaultValue: true);
   static const bool enableRclone =
       bool.fromEnvironment('UBACK_ENABLE_RCLONE', defaultValue: false);
+  static const bool enableRootService =
+      bool.fromEnvironment('UBACK_ENABLE_ROOT_SERVICE', defaultValue: false);
   static const String rclonePath =
       String.fromEnvironment('UBACK_RCLONE_PATH', defaultValue: '');
   static const bool rcloneRoot =
@@ -153,6 +155,7 @@ class CompileTimeDefaults {
         rcloneRoot: rcloneRoot,
         rcloneArgs: BackupSchedule.decodeArgs(rcloneArgsJson),
         rcloneVerify: rcloneVerify,
+        rootServiceEnabled: enableRootService,
         schedules: _declaredSchedules,
       ),
       savedSelections: SourceSelection.decodeList(selectionsJson),

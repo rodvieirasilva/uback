@@ -137,6 +137,11 @@ abstract final class ConfigToml {
       ..writeln();
 
     out
+      ..writeln('[rootservice]')
+      ..writeln('enabled = ${_value(settings.schedule.rootServiceEnabled)}')
+      ..writeln();
+
+    out
       ..writeln('[selections]')
       ..writeln('active = ${_value(settings.activeSelectionId)}')
       ..writeln();
@@ -317,8 +322,8 @@ abstract final class ConfigToml {
           errors.add('Schedule "$id": mode must be "copy" or "crop"');
         }
         final jobEngine = _string(job['engine']);
-        if (jobEngine.isNotEmpty && jobEngine != 'smb' && jobEngine != 'rclone') {
-          errors.add('Schedule "$id": engine must be "smb" or "rclone"');
+        if (jobEngine.isNotEmpty && !const {'smb', 'rclone', 'rootservice'}.contains(jobEngine)) {
+          errors.add('Schedule "$id": engine must be "smb", "rclone" or "rootservice"');
         }
         final rawJobRcloneArgs = job['rclone_args'];
         if (rawJobRcloneArgs != null && rawJobRcloneArgs is! List) {
@@ -340,7 +345,9 @@ abstract final class ConfigToml {
             batchLimit: jobBatchLimit?.clamp(0, 100000),
             maxRunMinutes: jobMaxRun?.clamp(0, 10080),
             mode: (jobMode == 'copy' || jobMode == 'crop') ? jobMode : null,
-            engine: (jobEngine == 'smb' || jobEngine == 'rclone') ? jobEngine : null,
+            engine: const {'smb', 'rclone', 'rootservice'}.contains(jobEngine)
+                ? jobEngine
+                : null,
             rcloneRoot: job['rclone_root'] is bool ? job['rclone_root'] as bool : null,
             rcloneVerify: _rcloneVerifyValues.contains(jobRcloneVerify)
                 ? jobRcloneVerify
@@ -380,6 +387,8 @@ abstract final class ConfigToml {
             .where((a) => a.trim().isNotEmpty)
             .toList(growable: false)
         : current.schedule.rcloneArgs;
+
+    final rootServiceMap = _map(data['rootservice']);
 
     final retentionMap = _map(data['retention']);
     final backupMap = _map(data['backup']);
@@ -439,6 +448,8 @@ abstract final class ConfigToml {
         rcloneVerify: _rcloneVerifyValues.contains(rcloneVerifyRaw)
             ? rcloneVerifyRaw
             : current.schedule.rcloneVerify,
+        rootServiceEnabled:
+            rootServiceMap['enabled'] as bool? ?? current.schedule.rootServiceEnabled,
         schedules: jobs.isEmpty ? current.schedule.schedules : jobs,
       ),
       retention: RetentionSettings(

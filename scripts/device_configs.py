@@ -316,9 +316,12 @@ def _schedule_jobs(selections: dict[str, dict[str, object]]) -> list[dict[str, o
                 "minute": 15,
                 "selection": "incremental",
                 # A first Maildir pass has hundreds of thousands of files: no
-                # batch cut-off and no run deadline (0 = unlimited).
+                # batch cut-off and no run deadline (0 = unlimited). rclone reads
+                # the Maildir as root directly - no staging copy.
                 "batch_limit": 0,
                 "max_run_minutes": 0,
+                "engine": "rclone",
+                "rclone_root": True,
             }
         )
     return jobs
@@ -410,6 +413,12 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
     schedule.setdefault("wifi_only", True)
     schedule.setdefault("gallery_auto_sync", True)
     schedule.setdefault("home_ssid", "")
+    rclone = dict(base.get("rclone", {})) if isinstance(base.get("rclone"), dict) else {}
+    rootservice = (
+        dict(base.get("rootservice", {}))
+        if isinstance(base.get("rootservice"), dict)
+        else {}
+    )
     selections = _selections_for(exporters)
     # Shared pattern: daily incremental chat passes (WhatsApp, Telegram), a weekly
     # full pass, and an incremental-only mail window on root-backed phones.
@@ -425,6 +434,8 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
         "destinations": _base_destinations(base),
         "whatsapp": wa,
         "telegram": tg,
+        "rclone": rclone,
+        "rootservice": rootservice,
         "schedule": schedule,
         "selections": selections,
         "sources": {"groups": _used_groups(exporters, groups), "exporters": exporters},

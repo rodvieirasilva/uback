@@ -36,6 +36,7 @@ class ScheduleConfigTest {
             rcloneRoot = true,
             rcloneArgs = listOf("--transfers", "16"),
             rcloneVerify = "folder",
+            rootServiceEnabled = true,
             galleryAutoSync = true,
             sourcePreset = "gallery",
             enabledSourceIds = setOf("camera.images", "screenshots"),

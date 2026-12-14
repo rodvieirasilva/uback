@@ -19,7 +19,7 @@ data class ScheduleEntry(
     val maxRunMinutes: Int? = null,
     /** Per-window mode override: "copy" or "crop" (null = inherit). */
     val mode: String? = null,
-    /** Per-window transfer engine: "smb" or "rclone" (null = inherit). */
+    /** Per-window transfer engine: "smb", "rclone" or "rootservice" (null = inherit). */
     val engine: String? = null,
     /** Per-window override for running rclone through su (null = inherit). */
     val rcloneRoot: Boolean? = null,
@@ -67,7 +67,7 @@ data class ScheduleEntry(
                 null
             },
             mode = obj.optString("mode").takeIf { it == "copy" || it == "crop" },
-            engine = obj.optString("engine").takeIf { it == "smb" || it == "rclone" },
+            engine = obj.optString("engine").takeIf { it in TRANSFER_ENGINES },
             rcloneRoot = if (obj.has("rcloneRoot")) obj.optBoolean("rcloneRoot") else null,
             rcloneVerify = obj.optString("rcloneVerify").takeIf { it in RCLONE_VERIFY_VALUES },
             rcloneArgs = obj.optJSONArray("rcloneArgs")?.toStringList(),
@@ -88,7 +88,7 @@ data class ScheduleEntry(
             batchLimit = (map["batchLimit"] as? Number)?.toInt()?.coerceAtLeast(0),
             maxRunMinutes = (map["maxRunMinutes"] as? Number)?.toInt()?.coerceAtLeast(0),
             mode = (map["mode"] as? String)?.takeIf { it == "copy" || it == "crop" },
-            engine = (map["engine"] as? String)?.takeIf { it == "smb" || it == "rclone" },
+            engine = (map["engine"] as? String)?.takeIf { it in TRANSFER_ENGINES },
             rcloneRoot = map["rcloneRoot"] as? Boolean,
             rcloneVerify = (map["rcloneVerify"] as? String)
                 ?.takeIf { it in RCLONE_VERIFY_VALUES },
@@ -126,6 +126,8 @@ data class ScheduleConfig(
     val rcloneArgs: List<String> = emptyList(),
     /** Post-copy verification: "files" (this run) or "folder" (whole tree). */
     val rcloneVerify: String = "files",
+    /** Whether the root-service engine may run (build-gated; falls back to smbj). */
+    val rootServiceEnabled: Boolean = false,
     val destinationType: String = "smb_nas",
     val host: String = "",
     val port: Int = 445,
@@ -184,6 +186,7 @@ data class ScheduleConfig(
             .put("rcloneRoot", rcloneRoot)
             .put("rcloneArgs", JSONArray(rcloneArgs))
             .put("rcloneVerify", rcloneVerify)
+            .put("rootServiceEnabled", rootServiceEnabled)
             .put("destinationType", destinationType)
             .put("host", host)
             .put("port", port)
@@ -242,6 +245,7 @@ data class ScheduleConfig(
                     ?: emptyList(),
                 rcloneVerify = (map["rcloneVerify"] as? String)
                     ?.takeIf { it in RCLONE_VERIFY_VALUES } ?: "files",
+                rootServiceEnabled = map["rootServiceEnabled"] as? Boolean ?: false,
                 destinationType = (map["destinationType"] as? String) ?: "smb_nas",
                 host = (map["host"] as? String)?.trim().orEmpty(),
                 port = (map["port"] as? Number)?.toInt() ?: 445,
@@ -298,6 +302,7 @@ data class ScheduleConfig(
                 rcloneArgs = root.optJSONArray("rcloneArgs")?.toStringList() ?: emptyList(),
                 rcloneVerify = root.optString("rcloneVerify", "files")
                     .takeIf { it in RCLONE_VERIFY_VALUES } ?: "files",
+                rootServiceEnabled = root.optBoolean("rootServiceEnabled", false),
                 destinationType = root.optString("destinationType", "smb_nas"),
                 host = root.optString("host"),
                 port = root.optInt("port", 445),
@@ -348,3 +353,6 @@ private fun CustomFolderSpec.toJson(): JSONObject = JSONObject()
 
 /** Accepted rclone read-back scopes: this run's files, the whole tree, or none. */
 private val RCLONE_VERIFY_VALUES = setOf("files", "folder", "none")
+
+/** Engines a schedule window may select. */
+private val TRANSFER_ENGINES = setOf("smb", "rclone", "rootservice")

@@ -209,6 +209,8 @@ def main() -> int:
             if str(defines.get("UBACK_ENABLE_RCLONE", "")).lower() == "true":
                 # Gradle project property read by app/build.gradle.kts.
                 env["ORG_GRADLE_PROJECT_ubackEnableRclone"] = "true"
+            if str(defines.get("UBACK_ENABLE_ROOT_SERVICE", "")).lower() == "true":
+                env["ORG_GRADLE_PROJECT_ubackEnableRootService"] = "true"
             subprocess.run(
                 [
                     "flutter",

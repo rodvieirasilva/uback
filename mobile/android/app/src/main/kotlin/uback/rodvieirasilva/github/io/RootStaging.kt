@@ -24,9 +24,11 @@ object RootStaging {
     /** Snapshot boundary per stable folder, committed only after a successful run. */
     private val pendingMarks = mutableMapOf<String, Long>()
 
-    fun stage(context: Context, folders: List<CustomFolderSpec>): Staged {
+    fun stage(context: Context, folders: List<CustomFolderSpec>, enabled: Boolean = true): Staged {
         val rootFolders = folders.filter { it.rootBacked }
         if (rootFolders.isEmpty()) return Staged(folders, emptyList())
+        // rclone-root runs read the original paths as root: no staged copy at all.
+        if (!enabled) return Staged(folders, emptyList())
 
         val base = cacheDir(context)
         if (BackupSessionBus.isRunning.get()) {

@@ -5,6 +5,7 @@ work = "2.10.0"
 smbj = "0.14.0"
 slf4j = "2.0.16"
 tdlib = "1.8.56"
+libsu = "5.2.2"
 junit = "4.13.2"
 orgJson = "20260814"
 androidxTestExtJunit = "1.1.5"
@@ -17,6 +18,8 @@ androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 tdlib = { module = "com.github.tdlibx:td", version.ref = "tdlib" }
+libsu-core = { module = "com.github.topjohnwu.libsu:core", version.ref = "libsu" }
+libsu-service = { module = "com.github.topjohnwu.libsu:service", version.ref = "libsu" }
 junit = { module = "junit:junit", version.ref = "junit" }
 org-json = { module = "org.json:json", version.ref = "orgJson" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }

@@ -143,6 +143,8 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
     telegram = dict(data.get("telegram", {})) if isinstance(data.get("telegram"), dict) else {}
     rclone = data.get("rclone", {})
     rclone = rclone if isinstance(rclone, dict) else {}
+    rootservice = data.get("rootservice", {})
+    rootservice = rootservice if isinstance(rootservice, dict) else {}
     device = data.get("device", {})
     device = device if isinstance(device, dict) else {}
     schedule = data.get("schedule", {})
@@ -207,7 +209,7 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
                     ),
                     "engine": (
                         str(job["engine"]).strip().lower()
-                        if str(job.get("engine", "")).strip().lower() in ("smb", "rclone")
+                        if str(job.get("engine", "")).strip().lower() in ("smb", "rclone", "rootservice")
                         else None
                     ),
                     "rcloneRoot": job.get("rclone_root")
@@ -262,6 +264,9 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_WHATSAPP_KEY": whatsapp_key,
         "UBACK_ENABLE_TELEGRAM": "true" if bool(telegram.get("enabled", True)) else "false",
         "UBACK_ENABLE_RCLONE": "true" if bool(rclone.get("enabled", False)) else "false",
+        "UBACK_ENABLE_ROOT_SERVICE": (
+            "true" if bool(rootservice.get("enabled", False)) else "false"
+        ),
         "UBACK_RCLONE_PATH": str(rclone.get("path", "")),
         "UBACK_RCLONE_ROOT": "true" if bool(rclone.get("root", False)) else "false",
         "UBACK_RCLONE_ARGS": json.dumps(

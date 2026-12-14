@@ -72,14 +72,21 @@ object MediaDiscovery {
         customFolders: List<CustomFolderSpec> = emptyList(),
         perSourceLimit: Int? = null,
         whatsappKey: String? = null,
+        rootStaging: Boolean = true,
     ): List<DiscoveredMediaItem> {
         if (enabledSources.isEmpty()) return emptyList()
 
-        // Root-only folders (services under /data/adb) are copied into the app cache first.
-        val staging = RootStaging.stage(context, customFolders)
+        // Root-only folders (services under /data/adb) are copied into the app cache first,
+        // unless the run reads them as root (rclone-root): then they are listed via su.
+        val staging = RootStaging.stage(context, customFolders, enabled = rootStaging)
         val scanFolders = staging.folders
         val seenPaths = HashSet<String>()
         val collected = mutableListOf<DiscoveredMediaItem>()
+        val runStamp = Timestamps.compact()
+
+        for (folder in scanFolders.filter { it.rootBacked }) {
+            scanRootFolder(folder, enabledSources, seenPaths, collected, runStamp)
+        }
 
         queryCollection(
             context = context,
@@ -110,10 +117,10 @@ object MediaDiscovery {
         )
 
         // Direct filesystem scan for .nomedia directories, Documents, Downloads, RAW, Telegram, Custom folders.
-        val runStamp = Timestamps.compact()
+        // Root-backed folders that stayed unstaged were walked through su above.
         scanDirectRoots(
             enabledSources = enabledSources,
-            customFolders = scanFolders,
+            customFolders = scanFolders.filterNot { it.rootBacked },
             seenPaths = seenPaths,
             out = collected,
             stagedRoots = staging.stagedRoots,
@@ -369,6 +376,88 @@ object MediaDiscovery {
         if (fileName.isNullOrBlank()) return true
         return spec.accepts(fileName)
     }
+
+    private data class RootFile(val path: String, val sizeBytes: Long, val mtimeMs: Long)
+
+    /**
+     * Walks a root-only folder through su without staging a copy (rclone-root runs):
+     * the engine later reads the same original paths as root.
+     */
+    private fun scanRootFolder(
+        folder: CustomFolderSpec,
+        enabledSources: Set<String>,
+        seenPaths: HashSet<String>,
+        out: MutableList<DiscoveredMediaItem>,
+        runStamp: String,
+    ) {
+        if (!enabledSources.contains(folder.id)) return
+        val searchPath = if (folder.fileSource) {
+            val only = folder.includePatterns.singleOrNull() ?: return
+            "${folder.relativePath.trimEnd('/')}/$only"
+        } else {
+            folder.relativePath
+        }
+        val rootPrefix = folder.relativePath.trimEnd('/')
+        for (file in listRootFiles(searchPath) ?: return) {
+            val name = file.path.substringAfterLast('/')
+            if (!folder.includeHidden && file.path.split('/').any { it.startsWith(".") }) continue
+            if (!folder.accepts(name)) continue
+            val kind = MediaSourceClassifier.fileKindFromPath(name, null)
+            if (!folder.acceptsKind(kind)) continue
+            if (file.sizeBytes <= 0L) continue
+            if (!seenPaths.add(canonicalKey(file.path))) continue
+            val relativeDir = file.path
+                .removePrefix("$rootPrefix/")
+                .substringBeforeLast('/', "")
+            val remoteDirRel = RootStaging.sourceDir(
+                remoteSubpath = folder.remoteSubpath,
+                stamp = runStamp,
+                relativeDir = relativeDir,
+                snapshot = folder.snapshot,
+            )
+            out.add(
+                DiscoveredMediaItem(
+                    id = "fs_${canonicalKey(file.path).hashCode()}",
+                    contentUri = null,
+                    fileName = name,
+                    localPath = file.path,
+                    sourceId = folder.id,
+                    sourceFolder = folder.remoteSubpath,
+                    sizeBytes = file.sizeBytes,
+                    createdAtMs = file.mtimeMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    mimeType = MediaSourceClassifier.mimeTypeFor(name, kind),
+                    isReadOnly = folder.id in MediaSourceClassifier.READ_ONLY_SOURCE_IDS,
+                    // Original root files are never temp copies: nothing to delete afterwards.
+                    isSnapshot = false,
+                    remoteDirRel = remoteDirRel,
+                ),
+            )
+        }
+    }
+
+    /** Lists files under [path] as root: `size mtime name` (the name may contain spaces). */
+    private fun listRootFiles(path: String): List<RootFile>? = runCatching {
+        val process = ProcessBuilder(
+            "su",
+            "-c",
+            "find ${RootStaging.shellQuote(path)} -type f -print0 | " +
+                "xargs -0 stat -c '%s %Y %n'",
+        ).start()
+        val lines = process.inputStream.bufferedReader().readLines()
+        if (process.waitFor() != 0) return null
+        lines.mapNotNull { line ->
+            val parts = line.split(" ", limit = 3)
+            if (parts.size < 3) {
+                null
+            } else {
+                RootFile(
+                    path = parts[2],
+                    sizeBytes = parts[0].toLongOrNull() ?: 0L,
+                    mtimeMs = (parts[1].toLongOrNull() ?: 0L) * 1000L,
+                )
+            }
+        }
+    }.getOrNull()
 
     private fun walkFiles(dir: File, includeHidden: Boolean = false, onFile: (File) -> Unit) {
         val children = dir.listFiles() ?: return

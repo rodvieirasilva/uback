@@ -66,6 +66,8 @@ data class BackupJobRequest(
     val stageBoundaryCommit: Boolean = false,
     /** rclone engine settings when the window opts in (null = smbj). */
     val rclone: RcloneRun? = null,
+    /** Run the transfer inside the libsu root process (engine = "rootservice"). */
+    val useRootService: Boolean = false,
 )
 
 object BackupSessionBus {
@@ -615,6 +617,35 @@ class BackupForegroundService : Service() {
         var smbConnected = false
         var executionRecorded = false
         try {
+            if (request.useRootService) {
+                emitProgress(state = "running", stage = "rootservice", currentFile = "")
+                val result = RootBackupClient(applicationContext).use { client ->
+                    client.start(request) { _, _, bytesDone, file ->
+                        emitProgress(
+                            state = "running",
+                            stage = "rootservice",
+                            currentFile = file,
+                            inFlightBytes = bytesDone,
+                        )
+                    }
+                }
+                transferred = result.transferred
+                skipped = result.skipped
+                failed = result.failed
+                completedBytes = request.items.sumOf { it.sizeBytes }
+                finalRunStatus = when (result.status) {
+                    BackupRootService.STATUS_CANCELLED -> "cancelled"
+                    BackupRootService.STATUS_ERROR -> "error"
+                    else -> "completed"
+                }
+                emitProgress(
+                    state = if (finalRunStatus == "completed") "completed" else finalRunStatus,
+                    stage = finalRunStatus,
+                    currentFile = "",
+                )
+                watchdogJob.cancel()
+                return
+            }
             if (request.rclone != null) {
                 val rclone = request.rclone
                 emitProgress(state = "running", stage = "rclone", currentFile = "")

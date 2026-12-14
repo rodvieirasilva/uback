@@ -42,9 +42,16 @@ android {
             "ENABLE_RCLONE",
             "${project.findProperty("ubackEnableRclone") ?: false}",
         )
+        // Optional root-service engine: needs a rooted device at runtime.
+        buildConfigField(
+            "boolean",
+            "ENABLE_ROOT_SERVICE",
+            "${project.findProperty("ubackEnableRootService") ?: false}",
+        )
     }
 
     buildFeatures {
+        aidl = true
         buildConfig = true
     }
 
@@ -110,6 +117,8 @@ kotlin {
 
 dependencies {
     implementation(libs.smbj)
+    implementation(libs.libsu.core)
+    implementation(libs.libsu.service)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.work.runtime.ktx)

@@ -24,7 +24,7 @@ class BackupSchedule {
   /// Per-window transfer mode override: "copy" or "crop" (null = inherit).
   final String? mode;
 
-  /// Transfer engine override: "smb" or "rclone" (null = inherit).
+  /// Transfer engine override: "smb", "rclone" or "rootservice" (null = inherit).
   final String? engine;
 
   /// Per-window override for running rclone through su (null = inherit).
@@ -136,6 +136,7 @@ class BackupSchedule {
         engine: switch (map['engine']) {
           'smb' => 'smb',
           'rclone' => 'rclone',
+          'rootservice' => 'rootservice',
           _ => null,
         },
         rcloneRoot: map['rcloneRoot'] is bool ? map['rcloneRoot'] as bool : null,
@@ -212,6 +213,9 @@ class ScheduleSettings {
   /// Post-copy verification scope: "files" (this run), "folder" (whole tree)
   /// or "none" (trust rclone's own copy checks; crop still verifies).
   final String rcloneVerify;
+
+  /// Whether the root-service engine may run (build-gated; falls back to smbj).
+  final bool rootServiceEnabled;
   final List<BackupSchedule> schedules;
 
   const ScheduleSettings({
@@ -229,6 +233,7 @@ class ScheduleSettings {
     this.rcloneRoot = false,
     this.rcloneArgs = const [],
     this.rcloneVerify = 'files',
+    this.rootServiceEnabled = false,
     this.schedules = const [BackupSchedule(id: 'default')],
   });
 
@@ -247,6 +252,7 @@ class ScheduleSettings {
     bool? rcloneRoot,
     List<String>? rcloneArgs,
     String? rcloneVerify,
+    bool? rootServiceEnabled,
     List<BackupSchedule>? schedules,
   }) {
     return ScheduleSettings(
@@ -264,6 +270,7 @@ class ScheduleSettings {
       rcloneRoot: rcloneRoot ?? this.rcloneRoot,
       rcloneArgs: rcloneArgs ?? this.rcloneArgs,
       rcloneVerify: rcloneVerify ?? this.rcloneVerify,
+      rootServiceEnabled: rootServiceEnabled ?? this.rootServiceEnabled,
       schedules: schedules ?? this.schedules,
     );
   }
@@ -306,6 +313,7 @@ class ScheduleSettings {
       'rcloneRoot': rcloneRoot,
       'rcloneArgs': rcloneArgs,
       'rcloneVerify': rcloneVerify,
+      'rootServiceEnabled': rootServiceEnabled,
       'galleryAutoSync': galleryAutoSync,
       'enabledSourceIds': sortedIds,
       'gallerySourceIds': (gallerySourceIds.toList()..sort()),
