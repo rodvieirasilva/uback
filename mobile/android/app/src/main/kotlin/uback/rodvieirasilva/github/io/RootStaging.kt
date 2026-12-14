@@ -21,9 +21,6 @@ object RootStaging {
         val stagedRoots: List<String>,
     )
 
-    /** Snapshot boundary per stable folder, committed only after a successful run. */
-    private val pendingMarks = mutableMapOf<String, Long>()
-
     fun stage(context: Context, folders: List<CustomFolderSpec>, enabled: Boolean = true): Staged {
         val rootFolders = folders.filter { it.rootBacked }
         if (rootFolders.isEmpty()) return Staged(folders, emptyList())
@@ -54,8 +51,6 @@ object RootStaging {
                     val onlyFile = folder.includePatterns.singleOrNull()
                     onlyFile != null && extract(folder.relativePath, target, log, onlyFile)
                 }
-                // Stable mirrors only copy what the last committed run did not see.
-                !folder.snapshot -> stageNewer(context, folder, target, log)
                 else -> extract(folder.relativePath, target, log, null)
             }
             if (staged) {
@@ -84,13 +79,6 @@ object RootStaging {
 
     private fun targetDir(base: File, id: String): File =
         File(base, id.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-
-    private fun marksDir(context: Context) = File(context.cacheDir, "root_marks")
-
-    private fun markFile(context: Context, id: String): File = markIn(marksDir(context), id)
-
-    private fun markIn(dir: File, id: String): File =
-        File(dir, id.replace(Regex("[^A-Za-z0-9._-]"), "_"))
 
     /** Quotes a path for the root shell (single quotes with `'\''` escaping). */
     fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
@@ -130,11 +118,6 @@ object RootStaging {
             .joinToString("/")
     }
 
-    /** Records the snapshot boundary of a stable folder; committed by [finishRun]. */
-    fun markStaged(stableFolderId: String, boundaryMs: Long) {
-        pendingMarks[stableFolderId] = boundaryMs
-    }
-
     /** Removes every staged copy (call when no run is active). */
     fun clear(context: Context) {
         clearDir(cacheDir(context))
@@ -145,66 +128,9 @@ object RootStaging {
         base.deleteRecursively()
     }
 
-    /**
-     * Ends a run: commits the pending boundaries only for a completed run that
-     * consumed everything ([commitBoundaries]), then removes the staged tree.
-     */
-    fun finishRun(context: Context, commitBoundaries: Boolean) {
-        finish(cacheDir(context), marksDir(context), commitBoundaries)
-    }
-
-    /** JVM-testable core of [finishRun]: a failed/cancelled run never advances a boundary. */
-    fun finish(stagingDir: File, boundariesDir: File, commitBoundaries: Boolean) {
-        if (commitBoundaries) commitMarks(boundariesDir)
-        pendingMarks.clear()
-        clearDir(stagingDir)
-    }
-
-    private fun commitMarks(dir: File) {
-        if (pendingMarks.isEmpty()) return
-        dir.mkdirs()
-        for ((id, boundary) in pendingMarks) {
-            val mark = markIn(dir, id)
-            mark.writeText(boundary.toString())
-            mark.setLastModified(boundary)
-        }
-    }
-
-    /** Stages only files newer than the last committed boundary (stable mirrors). */
-    private fun stageNewer(
-        context: Context,
-        folder: CustomFolderSpec,
-        target: File,
-        log: File,
-    ): Boolean {
-        val mark = markFile(context, folder.id)
-        if (!mark.exists()) return extract(folder.relativePath, target, log, null)
-        // The boundary is taken before listing: anything created meanwhile is re-staged.
-        val boundary = System.currentTimeMillis()
-        val list = File(target.parentFile, "${target.name}.files")
-        val listed = runCatching {
-            val proc = ProcessBuilder(
-                "su",
-                "-c",
-                "cd ${shellQuote(folder.relativePath)} && " +
-                    "find . -type f -newer ${shellQuote(mark.absolutePath)} -print",
-            ).redirectError(ProcessBuilder.Redirect.appendTo(log)).start()
-            proc.inputStream.use { input -> list.outputStream().use { input.copyTo(it) } }
-            proc.waitFor() == 0
-        }.getOrDefault(false)
-        if (!listed) {
-            list.delete()
-            UbackLog.w("UBack", "Root staging: could not list new files in ${folder.relativePath}")
-            return false
-        }
-        val staged = if (list.length() == 0L) {
-            true
-        } else {
-            extract(folder.relativePath, target, log, null, filesFrom = list)
-        }
-        list.delete()
-        if (staged) markStaged(folder.id, boundary)
-        return staged
+    /** Ends a run: removes the staged tree (any outcome). */
+    fun finishRun(context: Context) {
+        clear(context)
     }
 
     private fun extract(

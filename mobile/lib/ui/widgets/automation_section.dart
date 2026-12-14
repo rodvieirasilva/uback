@@ -354,8 +354,7 @@ class _ScheduleEntryCard extends StatelessWidget {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: l10n.scheduleSourcesLabel,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             ),
             items: [
               DropdownMenuItem(value: '', child: Text(l10n.currentSelection)),
@@ -374,15 +373,14 @@ class _ScheduleEntryCard extends StatelessWidget {
                 : (value) =>
                     onChanged(entry.copyWith(sourceSelectionId: value ?? '')),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           DropdownButtonFormField<int>(
             key: AppTestKeys.scheduleRecentDays(entry.id),
             initialValue: const [0, 2, 7, 30].contains(entry.recentDays) ? entry.recentDays : 0,
             isExpanded: true,
             decoration: InputDecoration(
               labelText: l10n.scheduleRecentDaysLabel,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             ),
             items: [
               DropdownMenuItem(value: 0, child: Text(l10n.filesAll)),

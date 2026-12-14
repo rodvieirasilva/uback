@@ -61,9 +61,6 @@ data class BackupJobRequest(
     val retention: Map<String, Int> = emptyMap(),
     /** True when a scheduler worker claimed [BackupSessionBus.isRunning] for this request. */
     val claimedSlot: Boolean = false,
-    /** True when this run consumes the whole staged set (unlimited batch): the
-     *  stable-mirror staging boundary may then advance after completion. */
-    val stageBoundaryCommit: Boolean = false,
     /** rclone engine settings when the window opts in (null = smbj). */
     val rclone: RcloneRun? = null,
     /** Run the transfer inside the libsu root process (engine = "rootservice"). */
@@ -970,12 +967,7 @@ class BackupForegroundService : Service() {
             runCatching { smbClient.close() }
             // Staged root copies never outlive the run: commit the incremental
             // boundary only for a fully consumed run, then wipe the staging tree.
-            RootStaging
-                .finishRun(
-                    context = applicationContext,
-                    commitBoundaries = request.stageBoundaryCommit &&
-                        finalRunStatus == "completed",
-                )
+            RootStaging.finishRun(applicationContext)
         }
     }
 

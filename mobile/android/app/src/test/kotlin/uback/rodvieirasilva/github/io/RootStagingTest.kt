@@ -88,31 +88,4 @@ class RootStagingTest {
         assertFalse(staging.exists())
     }
 
-    @Test
-    fun `failed or cancelled run wipes staging without advancing the boundary`() {
-        val staging = tmp.newFolder("root_stage")
-        val marks = tmp.newFolder("root_marks")
-        File(staging, "maildir/INBOX/cur").mkdirs()
-        RootStaging.markStaged("custom.maildir", 1_000L)
-
-        RootStaging.finish(staging, marks, commitBoundaries = false)
-
-        assertFalse(staging.exists())
-        assertEquals(0, marks.list()?.size ?: 0)
-    }
-
-    @Test
-    fun `completed run commits the boundary and wipes staging`() {
-        val staging = tmp.newFolder("root_stage")
-        val marks = tmp.newFolder("root_marks")
-        File(staging, "maildir/INBOX/cur").mkdirs()
-        RootStaging.markStaged("custom.maildir", 1_000L)
-
-        RootStaging.finish(staging, marks, commitBoundaries = true)
-
-        assertFalse(staging.exists())
-        val mark = File(marks, "custom.maildir")
-        assertEquals("1000", mark.readText())
-        assertEquals(1_000L, mark.lastModified())
-    }
 }
