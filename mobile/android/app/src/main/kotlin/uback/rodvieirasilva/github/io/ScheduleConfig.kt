@@ -17,6 +17,8 @@ data class ScheduleEntry(
     /** Per-window overrides (null = inherit [ScheduleConfig]); 0 = unlimited. */
     val batchLimit: Int? = null,
     val maxRunMinutes: Int? = null,
+    /** Per-window mode override: "copy" or "crop" (null = inherit). */
+    val mode: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -29,6 +31,7 @@ data class ScheduleEntry(
         .apply {
             batchLimit?.let { put("batchLimit", it) }
             maxRunMinutes?.let { put("maxRunMinutes", it) }
+            mode?.let { put("mode", it) }
         }
 
     companion object {
@@ -51,6 +54,7 @@ data class ScheduleEntry(
             } else {
                 null
             },
+            mode = obj.optString("mode").takeIf { it == "copy" || it == "crop" },
         )
 
         fun fromMap(map: Map<*, *>): ScheduleEntry = ScheduleEntry(
@@ -67,6 +71,7 @@ data class ScheduleEntry(
             recentDays = ((map["recentDays"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
             batchLimit = (map["batchLimit"] as? Number)?.toInt()?.coerceAtLeast(0),
             maxRunMinutes = (map["maxRunMinutes"] as? Number)?.toInt()?.coerceAtLeast(0),
+            mode = (map["mode"] as? String)?.takeIf { it == "copy" || it == "crop" },
         )
     }
 }

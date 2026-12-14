@@ -187,6 +187,10 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
         val localSize = localFile.length()
         require(localSize > 0L) { "Refusing to back up empty file: ${localFile.path}" }
 
+        // SMB treats ':' as the alternate-data-stream separator (Samba rejects it in
+        // renames), so Maildir flags like ":2,S" use Dovecot's '!' fallback on disk.
+        val remoteFileName = fileName.replace(':', '!')
+
         val dynamicBufSize = selectDynamicBufferSize(localSize)
         val normDir = normalizeSmbPath(remoteDirRel)
         var cachedLocalSha256: String? = null
@@ -202,7 +206,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                 // Check directory index to see if any existing file in normDir shares the same
                 // filename or the exact same byte size (which requires pre-upload SHA-256).
                 val dirIndex = getOrLoadDirIndex(share, normDir)
-                val origKey = fileName.lowercase()
+                val origKey = remoteFileName.lowercase()
                 val hasSameNameOrSizeCandidate = origKey in dirIndex ||
                     dirIndex.values.any { it.second.sizeBytes == localSize }
 
@@ -225,7 +229,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                     targetName = resolveTargetFileName(
                         share = share,
                         normDir = normDir,
-                        originalFileName = fileName,
+                        originalFileName = remoteFileName,
                         localSize = localSize,
                         localSha256 = preHash,
                         bufferSize = dynamicBufSize,
@@ -235,7 +239,7 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
                         waitIfPaused = waitIfPaused,
                     )
                 } else {
-                    targetName = TargetResolution(fileName = fileName, alreadyVerified = false)
+                    targetName = TargetResolution(fileName = remoteFileName, alreadyVerified = false)
                 }
 
                 val targetPath = joinSmbPath(normDir, targetName.fileName)

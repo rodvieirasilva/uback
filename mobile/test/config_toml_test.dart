@@ -73,6 +73,7 @@ wifi_only = true
           wifiOnly: false,
           galleryAutoSync: true,
           homeSsid: 'Home',
+          mode: 'crop',
           schedules: [
             BackupSchedule(
               id: 'daily',
@@ -83,6 +84,7 @@ wifi_only = true
               sourceSelectionId: 'sel.gallery',
               batchLimit: 0,
               maxRunMinutes: 0,
+              mode: 'copy',
             ),
           ],
         ),
@@ -122,6 +124,8 @@ wifi_only = true
       expect(out.schedule.schedules.single.recentDays, 2);
       expect(out.schedule.schedules.single.batchLimit, 0);
       expect(out.schedule.schedules.single.maxRunMinutes, 0);
+      expect(out.schedule.mode, 'crop');
+      expect(out.schedule.schedules.single.mode, 'copy');
       expect(out.savedSelections.single.name, 'Gallery');
       expect(out.savedSelections.single.groupIds, {'camera'});
       expect(out.activeSelectionId, 'sel.gallery');

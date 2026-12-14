@@ -143,9 +143,10 @@ class ParseConfigTest(unittest.TestCase):
             'groups = ["camera"]\n'
             '\n'
             '[schedule]\n'
+            'mode = "crop"\n'
             'jobs = [\n'
             '  { id = "daily", days = [1, 2], hour = 23, minute = 30, recent_days = 2, batch_limit = 0 },\n'
-            '  { id = "services", hour = 4, selection = "gallery", max_run_minutes = 0 },\n'
+            '  { id = "services", hour = 4, selection = "gallery", max_run_minutes = 0, mode = "copy" },\n'
             ']\n'
         )
         data = parse_config.load_config(self.config_path)
@@ -163,6 +164,8 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(jobs[1]["sourceSelection"], "sel.gallery")
         self.assertEqual(jobs[1]["maxRunMinutes"], 0)
         self.assertIsNone(jobs[1]["batchLimit"])
+        self.assertEqual(jobs[1]["mode"], "copy")
+        self.assertEqual(defines["UBACK_SCHEDULE_MODE"], "crop")
 
     def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
         data = parse_config.load_config(self.config_path, "")

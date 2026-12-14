@@ -19,6 +19,7 @@ class ScheduleConfigTest {
                     sourceIds = setOf("camera.images", "screenshots"),
                     batchLimit = 0,
                     maxRunMinutes = 0,
+                    mode = "crop",
                 ),
             ),
             wifiOnly = false,
@@ -77,6 +78,7 @@ class ScheduleConfigTest {
                         "minute" to 15,
                         "batchLimit" to 0,
                         "maxRunMinutes" to 90,
+                        "mode" to "crop",
                     ),
                 ),
                 "enabledSourceIds" to listOf("camera.images"),
@@ -91,6 +93,7 @@ class ScheduleConfigTest {
         assertEquals(15, config.schedules.single().minute)
         assertEquals(0, config.schedules.single().batchLimit)
         assertEquals(90, config.schedules.single().maxRunMinutes)
+        assertEquals("crop", config.schedules.single().mode)
         assertEquals(setOf("camera.images"), config.enabledSourceIds)
         assertEquals("nas", config.host)
         assertEquals("backup", config.share)

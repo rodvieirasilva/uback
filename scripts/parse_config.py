@@ -198,6 +198,11 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
                         if "max_run_minutes" in job
                         else None
                     ),
+                    "mode": (
+                        str(job["mode"]).strip().lower()
+                        if str(job.get("mode", "")).strip().lower() in ("copy", "crop")
+                        else None
+                    ),
                 }
             )
     sources = data.get("sources", {})
@@ -242,6 +247,7 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_DEVICE_FOLDER": str(device.get("folder", "")),
         "UBACK_HOME_SSID": str(schedule.get("home_ssid", "")),
         "UBACK_SCHEDULE_WIFI_ONLY": "true" if bool(schedule.get("wifi_only", True)) else "false",
+        "UBACK_SCHEDULE_MODE": str(schedule.get("mode", "copy")).strip().lower() or "copy",
         "UBACK_SCHEDULE_GALLERY_SYNC": "true" if bool(schedule.get("gallery_auto_sync", True)) else "false",
         "UBACK_SCHEDULE_JOBS": json.dumps(jobs, separators=(",", ":")) if jobs else "",
         "UBACK_SELECTIONS": json.dumps(selections, separators=(",", ":")) if selections else "",

@@ -88,6 +88,7 @@ abstract final class ConfigToml {
       ..writeln('battery_floor = ${_value(settings.schedule.batteryFloorPercent)}')
       ..writeln('batch_limit = ${_value(settings.schedule.batchLimit)}')
       ..writeln('max_run_minutes = ${_value(settings.schedule.maxRunMinutes)}')
+      ..writeln('mode = ${_value(settings.schedule.mode)}')
       ..writeln();
     for (final job in settings.schedule.schedules) {
       out
@@ -99,6 +100,9 @@ abstract final class ConfigToml {
         ..writeln('enabled = ${_value(job.enabled)}')
         ..writeln('recent_days = ${_value(job.recentDays)}')
         ..writeln('selection = ${_value(_selectionKey(settings, job.sourceSelectionId))}');
+      if (job.mode != null) {
+        out.writeln('mode = ${_value(job.mode)}');
+      }
       if (job.batchLimit != null) {
         out.writeln('batch_limit = ${_value(job.batchLimit)}');
       }
@@ -251,6 +255,10 @@ abstract final class ConfigToml {
     }
 
     final scheduleMap = _map(data['schedule']);
+    final scheduleMode = _string(scheduleMap['mode']);
+    if (scheduleMode.isNotEmpty && scheduleMode != 'copy' && scheduleMode != 'crop') {
+      errors.add('Schedule: mode must be "copy" or "crop"');
+    }
     final jobs = <BackupSchedule>[];
     final rawJobs = scheduleMap['jobs'];
     if (rawJobs is List) {
@@ -280,6 +288,10 @@ abstract final class ConfigToml {
         if (jobMaxRun != null && jobMaxRun < 0) {
           errors.add('Schedule "$id": max_run_minutes must be >= 0 (0 = unlimited)');
         }
+        final jobMode = _string(job['mode']);
+        if (jobMode.isNotEmpty && jobMode != 'copy' && jobMode != 'crop') {
+          errors.add('Schedule "$id": mode must be "copy" or "crop"');
+        }
         jobs.add(
           BackupSchedule(
             id: id,
@@ -291,6 +303,7 @@ abstract final class ConfigToml {
             recentDays: ((job['recent_days'] as num?)?.toInt() ?? 0).clamp(0, 3650),
             batchLimit: jobBatchLimit?.clamp(0, 100000),
             maxRunMinutes: jobMaxRun?.clamp(0, 10080),
+            mode: (jobMode == 'copy' || jobMode == 'crop') ? jobMode : null,
           ),
         );
       }
@@ -351,8 +364,9 @@ abstract final class ConfigToml {
         galleryAutoSync: scheduleMap['gallery_auto_sync'] as bool? ?? false,
         homeSsid: _string(scheduleMap['home_ssid']),
         batteryFloorPercent: ((scheduleMap['battery_floor'] as num?)?.toInt() ?? 20).clamp(0, 100),
-        batchLimit: ((scheduleMap['batch_limit'] as num?)?.toInt() ?? 200).clamp(1, 100000),
-        maxRunMinutes: ((scheduleMap['max_run_minutes'] as num?)?.toInt() ?? 30).clamp(1, 1440),
+        batchLimit: ((scheduleMap['batch_limit'] as num?)?.toInt() ?? 200).clamp(0, 100000),
+        maxRunMinutes: ((scheduleMap['max_run_minutes'] as num?)?.toInt() ?? 30).clamp(0, 10080),
+        mode: (scheduleMode == 'copy' || scheduleMode == 'crop') ? scheduleMode : 'copy',
         schedules: jobs.isEmpty ? current.schedule.schedules : jobs,
       ),
       retention: RetentionSettings(

@@ -63,18 +63,21 @@ password = ""
 # Gallery mirroring is independent (fixed gallery preset, every 6 h).
 # Jobs are backup windows: weekdays (1=Mon..7=Sun), hour/minute and optional
 # recent_days (only files modified in the last N days; 0 = everything).
-# Per job, batch_limit / max_run_minutes override the schedule-wide limits
+# mode = "copy" keeps originals, "crop" deletes each file only after its
+# SHA-256 read-back verification (the strict deletion gate). Per job,
+# batch_limit / max_run_minutes / mode override the schedule-wide values
 # (0 = unlimited, omitted = inherit): useful for a first incremental pass of a
 # huge Maildir that may take days.
 [schedule]
 wifi_only = true
 gallery_auto_sync = true
+mode = "copy"
 # SSID of your home Wi-Fi (optional; empty = detect home network by reaching the NAS).
 home_ssid = ""
 # jobs = [
 #   { id = "daily", days = [1, 2, 3, 4, 5, 6, 7], hour = 23, minute = 30, recent_days = 2, selection = "everything" },
 #   { id = "weekly", days = [7], hour = 3, minute = 15, selection = "everything" },
-#   { id = "incremental", days = [1, 2, 3, 4, 5, 6, 7], hour = 4, minute = 15, selection = "incremental", batch_limit = 0, max_run_minutes = 0 },
+#   { id = "incremental", days = [1, 2, 3, 4, 5, 6, 7], hour = 4, minute = 15, selection = "incremental", batch_limit = 0, max_run_minutes = 0, mode = "copy" },
 # ]
 
 # Named source sets, referenced by schedule jobs (`selection = "<id>"`) and

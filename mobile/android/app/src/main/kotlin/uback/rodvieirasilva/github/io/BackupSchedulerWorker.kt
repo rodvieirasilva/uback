@@ -44,6 +44,7 @@ class BackupSchedulerWorker(
         // Per-window overrides win; 0 means unlimited (a first Maildir pass can take days).
         val batchLimit = scheduleEntry?.batchLimit ?: config.batchLimit
         val maxRunMinutes = scheduleEntry?.maxRunMinutes ?: config.maxRunMinutes
+        val mode = scheduleEntry?.mode ?: config.mode.takeIf { it == "crop" } ?: "copy"
         val effectiveBatchLimit = batchLimit.takeIf { it > 0 } ?: Int.MAX_VALUE
         fun rescheduleNext() {
             if (scheduleId == ScheduleWork.NOW_ID || isGallery) return
@@ -107,7 +108,7 @@ class BackupSchedulerWorker(
 
                     BackupSessionBus.pendingRequest = BackupJobRequest(
                         smbConfig = config.toSmbConfig(),
-                        mode = "copy",
+                        mode = mode,
                         deviceFolder = config.deviceFolder,
                         items = items.map { it.toPayload() },
                         destinationType = config.destinationType,

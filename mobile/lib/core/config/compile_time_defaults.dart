@@ -45,6 +45,8 @@ class CompileTimeDefaults {
       String.fromEnvironment('UBACK_HOME_SSID', defaultValue: '');
   static const bool scheduleWifiOnly =
       bool.fromEnvironment('UBACK_SCHEDULE_WIFI_ONLY', defaultValue: true);
+  static const String scheduleMode =
+      String.fromEnvironment('UBACK_SCHEDULE_MODE', defaultValue: 'copy');
   static const bool scheduleGallerySync =
       bool.fromEnvironment('UBACK_SCHEDULE_GALLERY_SYNC', defaultValue: true);
   static const String scheduleJobsJson =
@@ -133,6 +135,7 @@ class CompileTimeDefaults {
           : defaultEnabledMediaSourceIds,
       schedule: ScheduleSettings(
         wifiOnly: scheduleWifiOnly,
+        mode: scheduleMode,
         galleryAutoSync: scheduleGallerySync,
         homeSsid: homeSsid,
         schedules: _declaredSchedules,

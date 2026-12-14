@@ -21,6 +21,9 @@ class BackupSchedule {
   final int? batchLimit;
   final int? maxRunMinutes;
 
+  /// Per-window transfer mode override: "copy" or "crop" (null = inherit).
+  final String? mode;
+
   const BackupSchedule({
     required this.id,
     this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
@@ -31,6 +34,7 @@ class BackupSchedule {
     this.recentDays = 0,
     this.batchLimit,
     this.maxRunMinutes,
+    this.mode,
   });
 
   static const List<String> weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -54,6 +58,7 @@ class BackupSchedule {
     int? recentDays,
     int? batchLimit,
     int? maxRunMinutes,
+    String? mode,
   }) =>
       BackupSchedule(
         id: id,
@@ -65,6 +70,7 @@ class BackupSchedule {
         recentDays: recentDays ?? this.recentDays,
         batchLimit: batchLimit ?? this.batchLimit,
         maxRunMinutes: maxRunMinutes ?? this.maxRunMinutes,
+        mode: mode ?? this.mode,
       );
 
   Map<String, Object?> toMap() => {
@@ -77,6 +83,7 @@ class BackupSchedule {
         'recentDays': recentDays,
         if (batchLimit != null) 'batchLimit': batchLimit,
         if (maxRunMinutes != null) 'maxRunMinutes': maxRunMinutes,
+        if (mode != null) 'mode': mode,
       };
 
   factory BackupSchedule.fromMap(Map<String, dynamic> map) => BackupSchedule(
@@ -93,6 +100,11 @@ class BackupSchedule {
         recentDays: ((map['recentDays'] as num?)?.toInt() ?? 0).clamp(0, 3650),
         batchLimit: (map['batchLimit'] as num?)?.toInt().clamp(0, 100000),
         maxRunMinutes: (map['maxRunMinutes'] as num?)?.toInt().clamp(0, 10080),
+        mode: switch (map['mode']) {
+          'copy' => 'copy',
+          'crop' => 'crop',
+          _ => null,
+        },
       );
 
   static String encodeList(List<BackupSchedule> schedules) =>
@@ -127,6 +139,10 @@ class ScheduleSettings {
   final int batteryFloorPercent;
   final int batchLimit;
   final int maxRunMinutes;
+
+  /// Transfer mode for scheduled runs: "copy" (default) or "crop" (delete after
+  /// the SHA-256 verification). Jobs may override it individually.
+  final String mode;
   final List<BackupSchedule> schedules;
 
   const ScheduleSettings({
@@ -138,6 +154,7 @@ class ScheduleSettings {
     this.batteryFloorPercent = 20,
     this.batchLimit = 200,
     this.maxRunMinutes = 30,
+    this.mode = 'copy',
     this.schedules = const [BackupSchedule(id: 'default')],
   });
 
@@ -150,6 +167,7 @@ class ScheduleSettings {
     int? batteryFloorPercent,
     int? batchLimit,
     int? maxRunMinutes,
+    String? mode,
     List<BackupSchedule>? schedules,
   }) {
     return ScheduleSettings(
@@ -161,6 +179,7 @@ class ScheduleSettings {
       batteryFloorPercent: batteryFloorPercent ?? this.batteryFloorPercent,
       batchLimit: batchLimit ?? this.batchLimit,
       maxRunMinutes: maxRunMinutes ?? this.maxRunMinutes,
+      mode: mode ?? this.mode,
       schedules: schedules ?? this.schedules,
     );
   }
@@ -197,6 +216,7 @@ class ScheduleSettings {
       'batteryFloorPercent': batteryFloorPercent,
       'maxRunMinutes': maxRunMinutes,
       'batchLimit': batchLimit,
+      'mode': mode,
       'galleryAutoSync': galleryAutoSync,
       'enabledSourceIds': sortedIds,
       'gallerySourceIds': (gallerySourceIds.toList()..sort()),
