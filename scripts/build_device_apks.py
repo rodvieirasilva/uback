@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -199,6 +200,15 @@ def main() -> int:
                 env=env,
                 check=True,
             )
+            defines_path = repo_root / "mobile" / "dart_defines.json"
+            defines = (
+                json.loads(defines_path.read_text(encoding="utf-8"))
+                if defines_path.exists()
+                else {}
+            )
+            if str(defines.get("UBACK_ENABLE_RCLONE", "")).lower() == "true":
+                # Gradle project property read by app/build.gradle.kts.
+                env["ORG_GRADLE_PROJECT_ubackEnableRclone"] = "true"
             subprocess.run(
                 [
                     "flutter",
@@ -213,7 +223,6 @@ def main() -> int:
                 env=env,
                 check=True,
             )
-
             out_apk = dist_dir / f"uback-v{version}-{phone}.apk"
             shutil.copy2(apk_src, out_apk)
             verify_apk(out_apk)

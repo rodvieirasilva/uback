@@ -33,7 +33,7 @@ object RcloneArgs {
      * root directory, [remoteDest] the SMB target of that root.
      */
     fun copyArgs(
-        source: String,
+        localSource: String,
         remoteDest: String,
         configPath: String,
         cacheDir: String,
@@ -41,20 +41,21 @@ object RcloneArgs {
         jobArgs: List<String> = emptyList(),
     ): List<String> = buildList {
         add("copy")
-        add(source)
+        add(localSource)
         add(remoteDest)
         add("--config"); add(configPath)
         add("--cache-dir"); add(cacheDir)
         add("--use-json-log")
+        add("-v")
         add("--stats"); add("5s")
         add("--stats-one-line")
         addAll(globalArgs)
         addAll(jobArgs)
     }
 
-    /** argv for the post-copy `rclone check --one-way` (size + hash verification). */
+    /** argv for the post-copy read-back `rclone check --one-way` (content comparison). */
     fun checkArgs(
-        source: String,
+        localSource: String,
         remoteDest: String,
         configPath: String,
         cacheDir: String,
@@ -62,7 +63,7 @@ object RcloneArgs {
         jobArgs: List<String> = emptyList(),
     ): List<String> = buildList {
         add("check")
-        add(source)
+        add(localSource)
         add(remoteDest)
         add("--one-way")
         add("--config"); add(configPath)

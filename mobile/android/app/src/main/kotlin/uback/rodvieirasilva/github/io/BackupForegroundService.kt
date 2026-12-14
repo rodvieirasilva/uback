@@ -64,6 +64,8 @@ data class BackupJobRequest(
     /** True when this run consumes the whole staged set (unlimited batch): the
      *  stable-mirror staging boundary may then advance after completion. */
     val stageBoundaryCommit: Boolean = false,
+    /** rclone engine settings when the window opts in (null = smbj). */
+    val rclone: RcloneRun? = null,
 )
 
 object BackupSessionBus {
@@ -613,6 +615,78 @@ class BackupForegroundService : Service() {
         var smbConnected = false
         var executionRecorded = false
         try {
+            if (request.rclone != null) {
+                val rclone = request.rclone
+                emitProgress(state = "running", stage = "rclone", currentFile = "")
+                val stats = RcloneBackup.run(
+                    context = applicationContext,
+                    request = request,
+                    settings = rclone,
+                    onProgress = { bytesDone, file ->
+                        emitProgress(
+                            state = "running",
+                            stage = "rclone",
+                            currentFile = file,
+                            inFlightBytes = bytesDone,
+                        )
+                    },
+                    isCancelled = { BackupSessionBus.cancelRequested.get() },
+                    onItemVerified = { item, outcome ->
+                        when (outcome) {
+                            TransferOutcome.TRANSFERRED_VERIFIED -> transferred++
+                            TransferOutcome.SKIPPED_ALREADY_VERIFIED -> skipped++
+                        }
+                        // Same post-upload duties as the smbj loop below.
+                        if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
+                            WhatsAppDeltaState.commitFromDeltaFile(
+                                context = applicationContext,
+                                scope = item.deltaScope,
+                                deltaFile = File(item.localPath),
+                                fallbackMaxRowId = item.deltaMaxRowId,
+                            )
+                        }
+                        if (item.id.startsWith("telegram_delta_")) {
+                            TelegramDeltaExporter.commitWatermark(applicationContext, item.id)
+                        }
+                        if (item.isSnapshot) {
+                            runCatching { File(item.localPath).delete() }
+                        } else if (request.mode == "crop" && !item.isReadOnly) {
+                            if (rclone.root) {
+                                // Root-owned sources can only be removed through su - and
+                                // only now that the copy has been read back and verified.
+                                ProcessBuilder(
+                                    "su",
+                                    "-c",
+                                    "rm -f -- ${RootStaging.shellQuote(item.localPath)}",
+                                ).start().waitFor()
+                            } else {
+                                MediaCleaner.deleteVerifiedFile(
+                                    applicationContext,
+                                    item.localPath,
+                                    item.contentUri,
+                                )
+                            }
+                        }
+                        emitProgress(state = "running", stage = "rclone", currentFile = item.fileName)
+                    },
+                )
+                transferred = stats.transferred
+                skipped = stats.skipped
+                failed = stats.failed
+                completedBytes = stats.bytes
+                finalRunStatus = when {
+                    BackupSessionBus.cancelRequested.get() -> "cancelled"
+                    failed > 0 -> "error"
+                    else -> "completed"
+                }
+                emitProgress(
+                    state = if (finalRunStatus == "completed") "completed" else finalRunStatus,
+                    stage = finalRunStatus,
+                    currentFile = "",
+                )
+                watchdogJob.cancel()
+                return
+            }
             var lastConnectErr: Throwable? = null
             for (attempt in 1..3) {
                 try {

@@ -26,7 +26,7 @@ class RcloneArgsTest {
     @Test
     fun `copy args are generated first, then global, then job args`() {
         val args = RcloneArgs.copyArgs(
-            source = "/data/user/0/app/cache/root_stage/custom.maildir",
+            localSource = "/data/user/0/app/cache/root_stage/custom.maildir",
             remoteDest = "nas:safe/phone/rodrigomotog8power/services/mailbackup/Maildir",
             configPath = "/data/user/0/app/cache/rclone.conf",
             cacheDir = "/data/local/tmp/uback-rclone",
@@ -49,7 +49,7 @@ class RcloneArgsTest {
     @Test
     fun `check args verify one-way and drop immutable`() {
         val args = RcloneArgs.checkArgs(
-            source = "/src",
+            localSource = "/src",
             remoteDest = "nas:dest",
             configPath = "/cfg",
             cacheDir = "/cache",

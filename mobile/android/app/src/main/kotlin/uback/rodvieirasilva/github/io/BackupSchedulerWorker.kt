@@ -46,6 +46,27 @@ class BackupSchedulerWorker(
         val maxRunMinutes = scheduleEntry?.maxRunMinutes ?: config.maxRunMinutes
         val mode = scheduleEntry?.mode ?: config.mode.takeIf { it == "crop" } ?: "copy"
         val effectiveBatchLimit = batchLimit.takeIf { it > 0 } ?: Int.MAX_VALUE
+        // Optional rclone engine: TOML-only, build-gated. Falls back to smbj.
+        val engine = RcloneArgs.resolveEngine(
+            jobEngine = scheduleEntry?.engine,
+            rcloneEnabled = config.rcloneEnabled,
+            buildEnabled = BuildConfig.ENABLE_RCLONE,
+        )
+        if (scheduleEntry?.engine == RcloneArgs.ENGINE_RCLONE && engine != RcloneArgs.ENGINE_RCLONE) {
+            UbackLog.w("UBack", "rclone requested but unavailable; falling back to smbj")
+        }
+        val rclone = if (engine == RcloneArgs.ENGINE_RCLONE) {
+            RcloneRun(
+                binary = config.rclonePath.ifBlank {
+                    "${applicationContext.applicationInfo.nativeLibraryDir}/librclone.so"
+                },
+                root = RcloneArgs.useRoot(scheduleEntry?.rcloneRoot, config.rcloneRoot),
+                globalArgs = config.rcloneArgs,
+                jobArgs = scheduleEntry?.rcloneArgs ?: emptyList(),
+            )
+        } else {
+            null
+        }
         fun rescheduleNext() {
             if (scheduleId == ScheduleWork.NOW_ID || isGallery) return
             if (scheduleEntry != null && scheduleEntry.enabled) {
@@ -120,6 +141,7 @@ class BackupSchedulerWorker(
                         // Unlimited runs consume the whole staged set, so the stable
                         // mirror boundary may advance afterwards.
                         stageBoundaryCommit = effectiveBatchLimit == Int.MAX_VALUE,
+                        rclone = rclone,
                     )
                     ContextCompat.startForegroundService(
                         applicationContext,
