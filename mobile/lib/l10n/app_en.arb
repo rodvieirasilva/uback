@@ -11,6 +11,7 @@
   "scheduledBackupsSubtitle": "WhatsApp style: recurring full backups. Pick the weekdays and the exact time for each schedule.",
   "scheduleEnable": "Enable scheduled backups",
   "scheduleAdd": "Add schedule",
+  "rcloneManagedByToml": "rclone engine settings (engine, root, verify, args) are managed by the TOML config - read-only here.",
   "scheduleEntryTitle": "Schedule {number}",
   "@scheduleEntryTitle": {
     "placeholders": {

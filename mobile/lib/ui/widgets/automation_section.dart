@@ -132,6 +132,25 @@ class AutomationSection extends StatelessWidget {
                     icon: const Icon(Icons.add_alarm, size: 18),
                     label: Text(l10n.scheduleAdd),
                   ),
+                  if (schedule.rcloneEnabled) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.lock_outline,
+                          size: 16,
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            l10n.rcloneManagedByToml,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const Divider(height: 20),
                   SwitchListTile(
                     key: AppTestKeys.scheduleWifiOnly,

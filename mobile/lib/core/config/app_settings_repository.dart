@@ -126,6 +126,13 @@ class AppSettingsRepository {
       batteryFloorPercent: int.tryParse(batteryFloor ?? '') ?? defaults.batteryFloorPercent,
       batchLimit: int.tryParse(batchLimit ?? '') ?? defaults.batchLimit,
       maxRunMinutes: int.tryParse(maxRun ?? '') ?? defaults.maxRunMinutes,
+      // rclone & transfer mode are TOML-managed: UI saves never override them.
+      mode: defaults.mode,
+      rcloneEnabled: defaults.rcloneEnabled,
+      rclonePath: defaults.rclonePath,
+      rcloneRoot: defaults.rcloneRoot,
+      rcloneArgs: defaults.rcloneArgs,
+      rcloneVerify: defaults.rcloneVerify,
     );
   }
 

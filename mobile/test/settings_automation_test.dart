@@ -79,6 +79,35 @@ void main() {
       expect(schedule.wifiOnly, isFalse);
     });
 
+    testWidgets('rclone notice is read-only and only shown when enabled', (tester) async {
+      final homeSsidCtrl = TextEditingController();
+      addTearDown(homeSsidCtrl.dispose);
+
+      await tester.pumpWidget(
+        host(
+          AutomationSection(
+            schedule: const ScheduleSettings(enabled: true, rcloneEnabled: true),
+            onChanged: (_) {},
+            homeSsidCtrl: homeSsidCtrl,
+            statusText: '',
+          ),
+        ),
+      );
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+
+      await tester.pumpWidget(
+        host(
+          AutomationSection(
+            schedule: const ScheduleSettings(enabled: true),
+            onChanged: (_) {},
+            homeSsidCtrl: homeSsidCtrl,
+            statusText: '',
+          ),
+        ),
+      );
+      expect(find.byIcon(Icons.lock_outline), findsNothing);
+    });
+
     testWidgets('gallery sync exposes the preset dropdown and summary', (tester) async {
       var schedule = const ScheduleSettings(enabled: true);
       final homeSsidCtrl = TextEditingController();
