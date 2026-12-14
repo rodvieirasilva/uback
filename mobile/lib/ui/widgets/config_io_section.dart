@@ -13,6 +13,10 @@ class ConfigIoSection extends StatelessWidget {
   final bool telegramSupported;
   final Future<void> Function(AppSettings) onImport;
 
+  /// Current (possibly unsaved) settings from the form; export warns when they
+  /// differ from [settings] so a stale TOML is never exported by accident.
+  final AppSettings Function()? currentSettings;
+
   const ConfigIoSection({
     super.key,
     required this.settings,
@@ -21,9 +25,19 @@ class ConfigIoSection extends StatelessWidget {
     required this.destinationTypes,
     required this.telegramSupported,
     required this.onImport,
+    this.currentSettings,
   });
 
   Future<void> _export(BuildContext context) async {
+    final draft = currentSettings?.call();
+    if (draft != null && ConfigToml.encode(draft) != ConfigToml.encode(settings)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You have unsaved changes - press SAVE first to include them in the export'),
+        ),
+      );
+      return;
+    }
     final toml = ConfigToml.encode(settings);
     await showDialog<void>(
       context: context,

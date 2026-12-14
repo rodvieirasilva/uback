@@ -29,7 +29,7 @@ class _ScheduleFakeBridge implements NativeBackupBridge, ScheduleBridge {
   Future<Map<String, Object?>> getScheduleStatus() async => const {'enabled': true};
 
   @override
-  Future<bool> runScheduleNow() async => true;
+  Future<bool> runScheduleNow({String scheduleId = ''}) async => true;
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -208,7 +208,7 @@ void main() {
             onChanged: (_) {},
             homeSsidCtrl: homeSsidCtrl,
             statusText: 'Waiting',
-            onRunNow: () => ran = true,
+            onRunNowFor: (_) => ran = true,
           ),
         ),
       );

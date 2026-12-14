@@ -84,6 +84,7 @@ abstract final class ConfigToml {
       ..writeln('password = ${_value(settings.telegramPassword)}')
       ..writeln()
       ..writeln('[schedule]')
+      ..writeln('enabled = ${_value(settings.schedule.enabled)}')
       ..writeln('wifi_only = ${_value(settings.schedule.wifiOnly)}')
       ..writeln('charging_only = ${_value(settings.schedule.chargingOnly)}')
       ..writeln('gallery_auto_sync = ${_value(settings.schedule.galleryAutoSync)}')
@@ -431,6 +432,7 @@ abstract final class ConfigToml {
           ? current.enabledSourceIds
           : enabledSources.where(availableSourceIds.contains).toSet(),
       schedule: current.schedule.copyWith(
+        enabled: scheduleMap['enabled'] as bool? ?? current.schedule.enabled,
         wifiOnly: scheduleMap['wifi_only'] as bool? ?? true,
         chargingOnly: scheduleMap['charging_only'] as bool? ?? false,
         galleryAutoSync: scheduleMap['gallery_auto_sync'] as bool? ?? false,

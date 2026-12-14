@@ -287,6 +287,12 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_DEVICE_FOLDER": str(device.get("folder", "")),
         "UBACK_HOME_SSID": str(schedule.get("home_ssid", "")),
         "UBACK_SCHEDULE_WIFI_ONLY": "true" if bool(schedule.get("wifi_only", True)) else "false",
+        # A schedule defined in the TOML is enabled by default in the UI.
+        "UBACK_SCHEDULE_ENABLED": (
+            "true"
+            if bool(schedule.get("enabled", bool(jobs)))
+            else "false"
+        ),
         "UBACK_SCHEDULE_MODE": str(schedule.get("mode", "copy")).strip().lower() or "copy",
         "UBACK_SCHEDULE_GALLERY_SYNC": "true" if bool(schedule.get("gallery_auto_sync", True)) else "false",
         "UBACK_SCHEDULE_JOBS": json.dumps(jobs, separators=(",", ":")) if jobs else "",

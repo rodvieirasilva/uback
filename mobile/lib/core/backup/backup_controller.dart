@@ -514,7 +514,8 @@ class BackupController extends ChangeNotifier {
 
   Future<Map<String, Object?>> loadScheduleStatus() async => _schedule.status();
 
-  Future<bool> runScheduleNow() async => _schedule.runNow();
+  Future<bool> runScheduleNow({String scheduleId = ''}) async =>
+      _schedule.runNow(scheduleId: scheduleId);
 
   /// Asks for the location permission needed to read the Wi-Fi SSID.
   Future<bool> requestHomeNetworkPermission() async {

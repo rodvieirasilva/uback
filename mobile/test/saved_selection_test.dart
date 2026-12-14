@@ -23,7 +23,7 @@ class _ScheduleBridge implements ScheduleBridge {
   Future<Map<String, Object?>> getScheduleStatus() async => const {};
 
   @override
-  Future<bool> runScheduleNow() async => true;
+  Future<bool> runScheduleNow({String scheduleId = ''}) async => true;
 }
 
 void main() {

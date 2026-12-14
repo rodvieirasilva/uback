@@ -501,7 +501,11 @@ class MainActivity : FlutterActivity() {
             }
 
             "scheduleRunNow" -> {
-                ScheduleWork.runNow(applicationContext)
+                val id = call.argument<String>("scheduleId")?.trim().orEmpty()
+                ScheduleWork.runNow(
+                    applicationContext,
+                    id.ifEmpty { ScheduleWork.NOW_ID },
+                )
                 result.success(true)
             }
 

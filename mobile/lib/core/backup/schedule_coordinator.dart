@@ -71,5 +71,6 @@ class ScheduleCoordinator {
 
   Future<Map<String, Object?>> status() async => bridge?.getScheduleStatus() ?? const {};
 
-  Future<bool> runNow() async => bridge?.runScheduleNow() ?? false;
+  Future<bool> runNow({String scheduleId = ''}) async =>
+      bridge?.runScheduleNow(scheduleId: scheduleId) ?? false;
 }

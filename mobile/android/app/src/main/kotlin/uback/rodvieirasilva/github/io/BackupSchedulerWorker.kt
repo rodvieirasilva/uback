@@ -33,6 +33,8 @@ class BackupSchedulerWorker(
         }
         val scheduleId = inputData.getString(ScheduleWork.KEY_SCHEDULE_ID) ?: ScheduleWork.NOW_ID
         val isGallery = scheduleId == ScheduleWork.GALLERY_ID
+        // A one-off "Run now" executes the entry (or the current config) immediately.
+        val runNow = inputData.getBoolean(ScheduleWork.KEY_RUN_NOW, scheduleId == ScheduleWork.NOW_ID)
         // Gallery mirroring is independent from the "scheduled backups" master switch.
         if (!config.enabled && !isGallery) return Result.success()
 
@@ -86,7 +88,7 @@ class BackupSchedulerWorker(
             null
         }
         fun rescheduleNext() {
-            if (scheduleId == ScheduleWork.NOW_ID || isGallery) return
+            if (runNow || isGallery) return
             if (scheduleEntry != null && scheduleEntry.enabled) {
                 ScheduleWork.enqueueNext(applicationContext, config, scheduleEntry)
             }

@@ -171,9 +171,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return 'Waiting for Wi-Fi / battery';
   }
 
-  Future<void> _runScheduleNow() async {
+  Future<void> _runScheduleNow(BackupSchedule entry) async {
     setState(() => _scheduleRunBusy = true);
-    final ok = await widget.controller.runScheduleNow();
+    final ok = await widget.controller.runScheduleNow(scheduleId: entry.id);
     if (!mounted) return;
     setState(() => _scheduleRunBusy = false);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -400,22 +400,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           savedSelections: ctrl.savedSelections,
           statusText: _scheduleStatus,
           runNowBusy: _scheduleRunBusy,
-          onRunNow: _schedule.enabled ? _runScheduleNow : null,
-        ),
-        const SettingsSectionDivider(),
-        ConfigIoSection(
-          settings: ctrl.settings,
-          availableSourceIds: ctrl.mediaSources.expand((s) => s.leafIds).toSet(),
-          availableGroupIds: ctrl.groupLeaves.keys.toSet(),
-          destinationTypes: ctrl.availableDestinations.map((d) => d.id).toSet(),
-          telegramSupported: CompileTimeDefaults.enableTelegram,
-          onImport: (settings) async {
-            await ctrl.saveSettings(settings);
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Configuration imported')),
-            );
-          },
+          onRunNowFor: _schedule.enabled ? _runScheduleNow : null,
         ),
         const SettingsSectionDivider(),
         SelectionsSection(
@@ -434,6 +419,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingsPermissionsSection(
           hasAllFiles: ctrl.permissions.hasAllFiles,
           onOpenAllFilesAccess: ctrl.openAllFilesAccessSettings,
+        ),
+        // Last option: export/import reads the saved settings - the form warns
+        // when something changed and was not saved yet.
+        const SettingsSectionDivider(),
+        ConfigIoSection(
+          settings: ctrl.settings,
+          currentSettings: _collectSettings,
+          availableSourceIds: ctrl.mediaSources.expand((s) => s.leafIds).toSet(),
+          availableGroupIds: ctrl.groupLeaves.keys.toSet(),
+          destinationTypes: ctrl.availableDestinations.map((d) => d.id).toSet(),
+          telegramSupported: CompileTimeDefaults.enableTelegram,
+          onImport: (settings) async {
+            await ctrl.saveSettings(settings);
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Configuration imported')),
+            );
+          },
         ),
         const SizedBox(height: 20),
         Center(

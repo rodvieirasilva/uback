@@ -21,6 +21,9 @@ object ScheduleWork {
     const val GALLERY_UNIQUE_NAME = "uback_gallery_sync"
     const val KEY_SCHEDULE_ID = "scheduleId"
     const val KEY_RUN_AT_MS = "runAtMs"
+
+    /** Marks a one-off "Run now" so the worker does not reschedule the entry. */
+    const val KEY_RUN_NOW = "runNow"
     const val NOW_ID = "now"
     const val GALLERY_ID = "gallery"
     private const val GALLERY_INTERVAL_HOURS = 6L
@@ -93,18 +96,23 @@ object ScheduleWork {
         WorkManager.getInstance(context).enqueue(request)
     }
 
-    fun runNow(context: Context) {
+    fun runNow(context: Context, scheduleId: String = NOW_ID) {
         val request = OneTimeWorkRequestBuilder<BackupSchedulerWorker>()
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.UNMETERED)
                     .build(),
             )
-            .setInputData(workDataOf(KEY_SCHEDULE_ID to NOW_ID))
+            .setInputData(
+                workDataOf(
+                    KEY_SCHEDULE_ID to scheduleId,
+                    KEY_RUN_NOW to true,
+                ),
+            )
             .addTag(RUN_NOW_NAME)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            RUN_NOW_NAME,
+            if (scheduleId == NOW_ID) RUN_NOW_NAME else "$RUN_NOW_NAME-$scheduleId",
             ExistingWorkPolicy.REPLACE,
             request,
         )

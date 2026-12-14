@@ -185,6 +185,8 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(json.loads(defines["UBACK_RCLONE_ARGS"]), ["--transfers", "16"])
         self.assertEqual(defines["UBACK_RCLONE_VERIFY"], "folder")
         self.assertEqual(defines["UBACK_ENABLE_ROOT_SERVICE"], "true")
+        # Jobs declared in the TOML enable the schedule by default.
+        self.assertEqual(defines["UBACK_SCHEDULE_ENABLED"], "true")
 
     def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
         data = parse_config.load_config(self.config_path, "")
@@ -196,6 +198,7 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(defines["UBACK_WHATSAPP_KEY"], "")
         self.assertEqual(defines["UBACK_SCHEDULE_WIFI_ONLY"], "true")
         self.assertEqual(defines["UBACK_SCHEDULE_GALLERY_SYNC"], "true")
+        self.assertEqual(defines["UBACK_SCHEDULE_ENABLED"], "false")
         self.assertEqual(defines["UBACK_ENABLE_RCLONE"], "false")
         self.assertEqual(defines["UBACK_RCLONE_VERIFY"], "files")
         self.assertEqual(defines["UBACK_ENABLE_ROOT_SERVICE"], "false")

@@ -60,7 +60,7 @@ abstract class ScheduleBridge {
   Future<bool> saveScheduleConfig(Map<String, Object?> config);
   Future<void> clearScheduleConfig();
   Future<Map<String, Object?>> getScheduleStatus();
-  Future<bool> runScheduleNow();
+  Future<bool> runScheduleNow({String scheduleId});
 }
 
 /// Optional interface for reading the home Wi-Fi SSID (needs location permission).
@@ -250,8 +250,10 @@ class MethodChannelNativeBridge implements NativeBackupBridge, ScheduleBridge, H
   }
 
   @override
-  Future<bool> runScheduleNow() async {
-    final ok = await _methodChannel.invokeMethod<bool>('scheduleRunNow');
+  Future<bool> runScheduleNow({String scheduleId = ''}) async {
+    final ok = await _methodChannel.invokeMethod<bool>('scheduleRunNow', {
+      if (scheduleId.isNotEmpty) 'scheduleId': scheduleId,
+    });
     return ok == true;
   }
 

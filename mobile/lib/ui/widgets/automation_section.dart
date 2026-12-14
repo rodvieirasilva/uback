@@ -18,7 +18,7 @@ class AutomationSection extends StatelessWidget {
   final List<SourceSelection> savedSelections;
   final String statusText;
   final bool runNowBusy;
-  final VoidCallback? onRunNow;
+  final ValueChanged<BackupSchedule>? onRunNowFor;
 
   const AutomationSection({
     super.key,
@@ -28,7 +28,7 @@ class AutomationSection extends StatelessWidget {
     this.savedSelections = const [],
     required this.statusText,
     this.runNowBusy = false,
-    this.onRunNow,
+    this.onRunNowFor,
   });
 
   static String nextScheduleId(List<BackupSchedule> schedules) {
@@ -106,6 +106,9 @@ class AutomationSection extends StatelessWidget {
                       index: index,
                       entry: schedule.schedules[index],
                       savedSelections: savedSelections,
+                      onRunNow: runNowBusy || !schedule.enabled
+                          ? null
+                          : () => onRunNowFor?.call(schedule.schedules[index]),
                       onChanged: (updated) {
                         final list = [...schedule.schedules];
                         list[index] = updated;
@@ -190,27 +193,14 @@ class AutomationSection extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          statusText,
-                          key: AppTestKeys.scheduleStatus,
-                          maxLines: 3,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        key: AppTestKeys.scheduleRunNow,
-                        onPressed: runNowBusy ? null : onRunNow,
-                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                        label: Text(l10n.runNow, maxLines: 1),
-                      ),
-                    ],
+                  Text(
+                    statusText,
+                    key: AppTestKeys.scheduleStatus,
+                    maxLines: 3,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ],
               ],
@@ -228,6 +218,7 @@ class _ScheduleEntryCard extends StatelessWidget {
   final List<SourceSelection> savedSelections;
   final ValueChanged<BackupSchedule> onChanged;
   final VoidCallback? onRemove;
+  final VoidCallback? onRunNow;
 
   const _ScheduleEntryCard({
     required this.index,
@@ -235,6 +226,7 @@ class _ScheduleEntryCard extends StatelessWidget {
     this.savedSelections = const [],
     required this.onChanged,
     this.onRemove,
+    this.onRunNow,
   });
 
   Future<void> _pickTime(BuildContext context) async {
@@ -302,6 +294,12 @@ class _ScheduleEntryCard extends StatelessWidget {
                 onPressed: () => _pickTime(context),
                 icon: const Icon(Icons.access_time, size: 16),
                 label: Text(entry.timeLabel),
+              ),
+              IconButton(
+                key: AppTestKeys.scheduleRunNow,
+                tooltip: l10n.runNow,
+                onPressed: onRunNow,
+                icon: const Icon(Icons.play_arrow_rounded),
               ),
               IconButton(
                 key: AppTestKeys.scheduleRemove(entry.id),
