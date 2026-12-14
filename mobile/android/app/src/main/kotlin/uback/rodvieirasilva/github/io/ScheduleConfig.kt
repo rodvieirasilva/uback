@@ -23,6 +23,8 @@ data class ScheduleEntry(
     val engine: String? = null,
     /** Per-window override for running rclone through su (null = inherit). */
     val rcloneRoot: Boolean? = null,
+    /** Per-window verification scope: "files" or "folder" (null = inherit). */
+    val rcloneVerify: String? = null,
     /** Extra rclone flags appended after the generated ones. */
     val rcloneArgs: List<String>? = null,
 ) {
@@ -40,6 +42,7 @@ data class ScheduleEntry(
             mode?.let { put("mode", it) }
             engine?.let { put("engine", it) }
             rcloneRoot?.let { put("rcloneRoot", it) }
+            rcloneVerify?.let { put("rcloneVerify", it) }
             rcloneArgs?.let { put("rcloneArgs", JSONArray(it)) }
         }
 
@@ -66,6 +69,7 @@ data class ScheduleEntry(
             mode = obj.optString("mode").takeIf { it == "copy" || it == "crop" },
             engine = obj.optString("engine").takeIf { it == "smb" || it == "rclone" },
             rcloneRoot = if (obj.has("rcloneRoot")) obj.optBoolean("rcloneRoot") else null,
+            rcloneVerify = obj.optString("rcloneVerify").takeIf { it == "files" || it == "folder" },
             rcloneArgs = obj.optJSONArray("rcloneArgs")?.toStringList(),
         )
 
@@ -86,6 +90,8 @@ data class ScheduleEntry(
             mode = (map["mode"] as? String)?.takeIf { it == "copy" || it == "crop" },
             engine = (map["engine"] as? String)?.takeIf { it == "smb" || it == "rclone" },
             rcloneRoot = map["rcloneRoot"] as? Boolean,
+            rcloneVerify = (map["rcloneVerify"] as? String)
+                ?.takeIf { it == "files" || it == "folder" },
             rcloneArgs = (map["rcloneArgs"] as? List<*>)?.mapNotNull { it as? String },
         )
     }
@@ -118,6 +124,8 @@ data class ScheduleConfig(
     val rclonePath: String = "",
     val rcloneRoot: Boolean = false,
     val rcloneArgs: List<String> = emptyList(),
+    /** Post-copy verification: "files" (this run) or "folder" (whole tree). */
+    val rcloneVerify: String = "files",
     val destinationType: String = "smb_nas",
     val host: String = "",
     val port: Int = 445,
@@ -175,6 +183,7 @@ data class ScheduleConfig(
             .put("rclonePath", rclonePath)
             .put("rcloneRoot", rcloneRoot)
             .put("rcloneArgs", JSONArray(rcloneArgs))
+            .put("rcloneVerify", rcloneVerify)
             .put("destinationType", destinationType)
             .put("host", host)
             .put("port", port)
@@ -231,6 +240,8 @@ data class ScheduleConfig(
                 rcloneArgs = (map["rcloneArgs"] as? List<*>)?.mapNotNull { it as? String }
                     ?.filter { it.isNotBlank() }
                     ?: emptyList(),
+                rcloneVerify = (map["rcloneVerify"] as? String)
+                    ?.takeIf { it == "files" || it == "folder" } ?: "files",
                 destinationType = (map["destinationType"] as? String) ?: "smb_nas",
                 host = (map["host"] as? String)?.trim().orEmpty(),
                 port = (map["port"] as? Number)?.toInt() ?: 445,
@@ -285,6 +296,8 @@ data class ScheduleConfig(
                 rclonePath = root.optString("rclonePath"),
                 rcloneRoot = root.optBoolean("rcloneRoot", false),
                 rcloneArgs = root.optJSONArray("rcloneArgs")?.toStringList() ?: emptyList(),
+                rcloneVerify = root.optString("rcloneVerify", "files")
+                    .takeIf { it == "files" || it == "folder" } ?: "files",
                 destinationType = root.optString("destinationType", "smb_nas"),
                 host = root.optString("host"),
                 port = root.optInt("port", 445),

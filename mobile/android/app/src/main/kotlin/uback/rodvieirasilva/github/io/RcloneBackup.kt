@@ -9,6 +9,8 @@ import java.util.UUID
 data class RcloneRun(
     val binary: String,
     val root: Boolean = false,
+    /** Post-copy verification: "files" (this run's writes) or "folder" (whole tree). */
+    val verify: String = "files",
     val globalArgs: List<String> = emptyList(),
     val jobArgs: List<String> = emptyList(),
 )
@@ -139,7 +141,7 @@ object RcloneBackup {
                     copied = copied,
                     settings = settings,
                     // Crop deletes originals: verify even files the copy skipped.
-                    verifyAll = request.mode == "crop",
+                    verifyAll = request.mode == "crop" || settings.verify == "folder",
                 )
                 for (file in invocation.files) {
                     val item = itemByKey["${invocation.localRoot}/$file"] ?: continue

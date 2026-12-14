@@ -61,6 +61,7 @@ class BackupSchedulerWorker(
                     "${applicationContext.applicationInfo.nativeLibraryDir}/librclone.so"
                 },
                 root = RcloneArgs.useRoot(scheduleEntry?.rcloneRoot, config.rcloneRoot),
+                verify = scheduleEntry?.rcloneVerify ?: config.rcloneVerify,
                 globalArgs = config.rcloneArgs,
                 jobArgs = scheduleEntry?.rcloneArgs ?: emptyList(),
             )

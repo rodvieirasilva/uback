@@ -109,6 +109,9 @@ abstract final class ConfigToml {
       if (job.rcloneRoot != null) {
         out.writeln('rclone_root = ${_value(job.rcloneRoot)}');
       }
+      if (job.rcloneVerify != null) {
+        out.writeln('rclone_verify = ${_value(job.rcloneVerify)}');
+      }
       if (job.rcloneArgs != null) {
         out.writeln('rclone_args = ${_value(job.rcloneArgs)}');
       }
@@ -126,6 +129,7 @@ abstract final class ConfigToml {
       ..writeln('enabled = ${_value(settings.schedule.rcloneEnabled)}')
       ..writeln('path = ${_value(settings.schedule.rclonePath)}')
       ..writeln('root = ${_value(settings.schedule.rcloneRoot)}')
+      ..writeln('verify = ${_value(settings.schedule.rcloneVerify)}')
       ..writeln('args = ${_value(settings.schedule.rcloneArgs)}')
       ..writeln();
 
@@ -317,6 +321,12 @@ abstract final class ConfigToml {
         if (rawJobRcloneArgs != null && rawJobRcloneArgs is! List) {
           errors.add('Schedule "$id": rclone_args must be a list');
         }
+        final jobRcloneVerify = _string(job['rclone_verify']);
+        if (jobRcloneVerify.isNotEmpty &&
+            jobRcloneVerify != 'files' &&
+            jobRcloneVerify != 'folder') {
+          errors.add('Schedule "$id": rclone_verify must be "files" or "folder"');
+        }
         jobs.add(
           BackupSchedule(
             id: id,
@@ -331,6 +341,9 @@ abstract final class ConfigToml {
             mode: (jobMode == 'copy' || jobMode == 'crop') ? jobMode : null,
             engine: (jobEngine == 'smb' || jobEngine == 'rclone') ? jobEngine : null,
             rcloneRoot: job['rclone_root'] is bool ? job['rclone_root'] as bool : null,
+            rcloneVerify: (jobRcloneVerify == 'files' || jobRcloneVerify == 'folder')
+                ? jobRcloneVerify
+                : null,
             rcloneArgs: rawJobRcloneArgs is List
                 ? rawJobRcloneArgs
                     .whereType<String>()
@@ -355,6 +368,10 @@ abstract final class ConfigToml {
     final rawRcloneArgs = rcloneMap['args'];
     if (rawRcloneArgs != null && rawRcloneArgs is! List) {
       errors.add('[rclone]: args must be a list');
+    }
+    final rcloneVerifyRaw = _string(rcloneMap['verify']);
+    if (rcloneVerifyRaw.isNotEmpty && rcloneVerifyRaw != 'files' && rcloneVerifyRaw != 'folder') {
+      errors.add('[rclone]: verify must be "files" or "folder"');
     }
     final rcloneArgs = rawRcloneArgs is List
         ? rawRcloneArgs
@@ -418,6 +435,9 @@ abstract final class ConfigToml {
             : current.schedule.rclonePath,
         rcloneRoot: rcloneMap['root'] as bool? ?? current.schedule.rcloneRoot,
         rcloneArgs: rcloneArgs,
+        rcloneVerify: (rcloneVerifyRaw == 'files' || rcloneVerifyRaw == 'folder')
+            ? rcloneVerifyRaw
+            : current.schedule.rcloneVerify,
         schedules: jobs.isEmpty ? current.schedule.schedules : jobs,
       ),
       retention: RetentionSettings(

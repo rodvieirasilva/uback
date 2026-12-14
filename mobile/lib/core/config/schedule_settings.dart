@@ -30,6 +30,9 @@ class BackupSchedule {
   /// Per-window override for running rclone through su (null = inherit).
   final bool? rcloneRoot;
 
+  /// Per-window verification scope: "files" or "folder" (null = inherit).
+  final String? rcloneVerify;
+
   /// Extra rclone flags for this window, appended after the generated ones.
   final List<String>? rcloneArgs;
 
@@ -46,6 +49,7 @@ class BackupSchedule {
     this.mode,
     this.engine,
     this.rcloneRoot,
+    this.rcloneVerify,
     this.rcloneArgs,
   });
 
@@ -73,6 +77,7 @@ class BackupSchedule {
     String? mode,
     String? engine,
     bool? rcloneRoot,
+    String? rcloneVerify,
     List<String>? rcloneArgs,
   }) =>
       BackupSchedule(
@@ -88,6 +93,7 @@ class BackupSchedule {
         mode: mode ?? this.mode,
         engine: engine ?? this.engine,
         rcloneRoot: rcloneRoot ?? this.rcloneRoot,
+        rcloneVerify: rcloneVerify ?? this.rcloneVerify,
         rcloneArgs: rcloneArgs ?? this.rcloneArgs,
       );
 
@@ -104,6 +110,7 @@ class BackupSchedule {
         if (mode != null) 'mode': mode,
         if (engine != null) 'engine': engine,
         if (rcloneRoot != null) 'rcloneRoot': rcloneRoot,
+        if (rcloneVerify != null) 'rcloneVerify': rcloneVerify,
         if (rcloneArgs != null) 'rcloneArgs': rcloneArgs,
       };
 
@@ -132,6 +139,11 @@ class BackupSchedule {
           _ => null,
         },
         rcloneRoot: map['rcloneRoot'] is bool ? map['rcloneRoot'] as bool : null,
+        rcloneVerify: switch (map['rcloneVerify']) {
+          'files' => 'files',
+          'folder' => 'folder',
+          _ => null,
+        },
         rcloneArgs: (map['rcloneArgs'] as List?)
             ?.whereType<String>()
             .where((a) => a.trim().isNotEmpty)
@@ -195,6 +207,9 @@ class ScheduleSettings {
   final String rclonePath;
   final bool rcloneRoot;
   final List<String> rcloneArgs;
+
+  /// Post-copy verification scope: "files" (this run) or "folder" (whole tree).
+  final String rcloneVerify;
   final List<BackupSchedule> schedules;
 
   const ScheduleSettings({
@@ -211,6 +226,7 @@ class ScheduleSettings {
     this.rclonePath = '',
     this.rcloneRoot = false,
     this.rcloneArgs = const [],
+    this.rcloneVerify = 'files',
     this.schedules = const [BackupSchedule(id: 'default')],
   });
 
@@ -228,6 +244,7 @@ class ScheduleSettings {
     String? rclonePath,
     bool? rcloneRoot,
     List<String>? rcloneArgs,
+    String? rcloneVerify,
     List<BackupSchedule>? schedules,
   }) {
     return ScheduleSettings(
@@ -244,6 +261,7 @@ class ScheduleSettings {
       rclonePath: rclonePath ?? this.rclonePath,
       rcloneRoot: rcloneRoot ?? this.rcloneRoot,
       rcloneArgs: rcloneArgs ?? this.rcloneArgs,
+      rcloneVerify: rcloneVerify ?? this.rcloneVerify,
       schedules: schedules ?? this.schedules,
     );
   }
@@ -285,6 +303,7 @@ class ScheduleSettings {
       'rclonePath': rclonePath,
       'rcloneRoot': rcloneRoot,
       'rcloneArgs': rcloneArgs,
+      'rcloneVerify': rcloneVerify,
       'galleryAutoSync': galleryAutoSync,
       'enabledSourceIds': sortedIds,
       'gallerySourceIds': (gallerySourceIds.toList()..sort()),

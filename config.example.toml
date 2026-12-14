@@ -88,8 +88,9 @@ home_ssid = ""
 # enabled = true          # false/absent -> engine unavailable, jobs fall back to smbj
 # path = ""               # optional binary override; default = the bundled one
 # root = false            # run rclone via su (root sources read directly, no staging)
+# verify = "files"        # post-copy read-back: "files" (this run) or "folder" (whole tree)
 # args = ["--transfers", "16", "--checkers", "16"]
-#   ... { id = "mail", hour = 4, selection = "incremental", engine = "rclone", rclone_root = true, rclone_args = ["--max-age", "2d"] },
+#   ... { id = "mail", hour = 4, selection = "incremental", engine = "rclone", rclone_root = true, rclone_verify = "folder", rclone_args = ["--max-age", "2d"] },
 
 # Named source sets, referenced by schedule jobs (`selection = "<id>"`) and
 # usable from the app's Selections picker. Ids are the source ids shown in the

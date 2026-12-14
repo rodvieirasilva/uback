@@ -218,6 +218,11 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
                     ]
                     if isinstance(job.get("rclone_args"), list)
                     else None,
+                    "rcloneVerify": (
+                        str(job["rclone_verify"]).strip().lower()
+                        if str(job.get("rclone_verify", "")).strip().lower() in ("files", "folder")
+                        else None
+                    ),
                 }
             )
     sources = data.get("sources", {})
@@ -263,6 +268,11 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
             if isinstance(rclone.get("args"), list)
             else [],
             separators=(",", ":"),
+        ),
+        "UBACK_RCLONE_VERIFY": (
+            str(rclone.get("verify", "files")).strip().lower()
+            if str(rclone.get("verify", "files")).strip().lower() in ("files", "folder")
+            else "files"
         ),
         "UBACK_TELEGRAM_API_ID": str(telegram.get("api_id", "")),
         "UBACK_TELEGRAM_API_HASH": str(telegram.get("api_hash", "")),

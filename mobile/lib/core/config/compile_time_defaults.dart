@@ -35,6 +35,8 @@ class CompileTimeDefaults {
       bool.fromEnvironment('UBACK_RCLONE_ROOT', defaultValue: false);
   static const String rcloneArgsJson =
       String.fromEnvironment('UBACK_RCLONE_ARGS', defaultValue: '');
+  static const String rcloneVerify =
+      String.fromEnvironment('UBACK_RCLONE_VERIFY', defaultValue: 'files');
   static const String telegramApiId =
       String.fromEnvironment('UBACK_TELEGRAM_API_ID', defaultValue: '');
   static const String telegramApiHash =
@@ -150,6 +152,7 @@ class CompileTimeDefaults {
         rclonePath: rclonePath,
         rcloneRoot: rcloneRoot,
         rcloneArgs: BackupSchedule.decodeArgs(rcloneArgsJson),
+        rcloneVerify: rcloneVerify,
         schedules: _declaredSchedules,
       ),
       savedSelections: SourceSelection.decodeList(selectionsJson),

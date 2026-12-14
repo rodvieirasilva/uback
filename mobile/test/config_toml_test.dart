@@ -78,6 +78,7 @@ wifi_only = true
           rclonePath: '/data/local/tmp/rclone',
           rcloneRoot: true,
           rcloneArgs: ['--transfers', '16'],
+          rcloneVerify: 'folder',
           schedules: [
             BackupSchedule(
               id: 'daily',
@@ -92,6 +93,7 @@ wifi_only = true
               engine: 'rclone',
               rcloneRoot: false,
               rcloneArgs: ['--max-age', '2d'],
+              rcloneVerify: 'files',
             ),
           ],
         ),
@@ -137,9 +139,11 @@ wifi_only = true
       expect(out.schedule.rclonePath, '/data/local/tmp/rclone');
       expect(out.schedule.rcloneRoot, isTrue);
       expect(out.schedule.rcloneArgs, ['--transfers', '16']);
+      expect(out.schedule.rcloneVerify, 'folder');
       expect(out.schedule.schedules.single.engine, 'rclone');
       expect(out.schedule.schedules.single.rcloneRoot, isFalse);
       expect(out.schedule.schedules.single.rcloneArgs, ['--max-age', '2d']);
+      expect(out.schedule.schedules.single.rcloneVerify, 'files');
       expect(out.savedSelections.single.name, 'Gallery');
       expect(out.savedSelections.single.groupIds, {'camera'});
       expect(out.activeSelectionId, 'sel.gallery');
