@@ -24,6 +24,8 @@ data class CustomFolderSpec(
      * only uploads new files (the transfer client skips verified ones).
      */
     val snapshot: Boolean = true,
+    /** Single-file exporter: [relativePath] is its parent and only the file is staged. */
+    val fileSource: Boolean = false,
 ) {
     val normalizedRelativePath: String = relativePath
         .replace('\\', '/')
@@ -96,6 +98,7 @@ data class CustomFolderSpec(
                 rootBacked = map["rootBacked"] == true,
                 includeHidden = map["includeHidden"] == true,
                 snapshot = map["snapshot"] != false,
+                fileSource = map["fileSource"] == true,
             )
         }
     }

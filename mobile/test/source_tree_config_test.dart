@@ -137,6 +137,17 @@ void main() {
 
       expect(folder.relativePath, 'Documents');
       expect(folder.includePatterns, ['report.pdf']);
+      expect(folder.fileSource, isTrue);
+      expect(folder.toMap()['fileSource'], isTrue);
+      expect(CustomFolderConfig.fromMap(folder.toMap()).fileSource, isTrue);
+    });
+
+    test('folder exporter is not a single-file source', () {
+      final folder = decode([
+        {'kind': 'folder', 'path': 'DJI/Media'},
+      ]).folders.single;
+      expect(folder.fileSource, isFalse);
+      expect(folder.toMap().containsKey('fileSource'), isFalse);
     });
 
     test('folder exporter forwards the media kind filter to the native bridge', () {

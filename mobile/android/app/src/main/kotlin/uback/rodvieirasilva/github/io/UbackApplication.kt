@@ -22,5 +22,8 @@ class UbackApplication : FlutterApplication() {
             )
         }
         CrashReporter.install(this)
+        // A killed run leaves its staged root copies behind: sweep them at start.
+        // No run can be active before onCreate, so this never deletes live data.
+        runCatching { RootStaging.clear(this) }
     }
 }

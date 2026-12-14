@@ -152,6 +152,7 @@ class ConfiguredExporter {
       rootBacked: rootBacked,
       includeHidden: includeHidden,
       snapshot: snapshot,
+      fileSource: kind == ExporterKind.file,
     );
   }
 

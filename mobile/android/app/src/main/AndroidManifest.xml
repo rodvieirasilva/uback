@@ -35,6 +35,7 @@
 
     <application
         android:label="UBack"
+        android:largeHeap="true"
         tools:replace="android:label,android:allowBackup"
         android:name=".UbackApplication"
         android:allowBackup="false"

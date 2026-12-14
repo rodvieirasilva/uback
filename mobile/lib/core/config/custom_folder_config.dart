@@ -33,6 +33,10 @@ class CustomFolderConfig {
   /// re-runs only upload new files - incremental, like the media sources.
   final bool snapshot;
 
+  /// Single-file exporter: [relativePath] is the parent folder and only the
+  /// named file ([includePatterns]) is staged/copied from root storage.
+  final bool fileSource;
+
   const CustomFolderConfig({
     required this.id,
     required this.slug,
@@ -44,6 +48,7 @@ class CustomFolderConfig {
     this.rootBacked = false,
     this.includeHidden = false,
     this.snapshot = true,
+    this.fileSource = false,
   });
 
   factory CustomFolderConfig.create({
@@ -82,6 +87,7 @@ class CustomFolderConfig {
     bool rootBacked = false,
     bool includeHidden = false,
     bool snapshot = true,
+    bool fileSource = false,
   }) {
     final cleaned = _cleanRelativePath(relativePath);
     // Root-backed paths are absolute ("/data/adb/..."), not relative to /sdcard.
@@ -114,6 +120,7 @@ class CustomFolderConfig {
       rootBacked: rootBacked,
       includeHidden: includeHidden,
       snapshot: snapshot,
+      fileSource: fileSource,
     );
   }
 
@@ -138,6 +145,7 @@ class CustomFolderConfig {
       rootBacked: map['rootBacked'] == true,
       includeHidden: map['includeHidden'] == true,
       snapshot: map['snapshot'] != false,
+      fileSource: map['fileSource'] == true,
     );
   }
 
@@ -152,6 +160,7 @@ class CustomFolderConfig {
         if (rootBacked) 'rootBacked': true,
         if (includeHidden) 'includeHidden': true,
         if (!snapshot) 'snapshot': false,
+        if (fileSource) 'fileSource': true,
       };
 
   static String encodeList(List<CustomFolderConfig> folders) =>

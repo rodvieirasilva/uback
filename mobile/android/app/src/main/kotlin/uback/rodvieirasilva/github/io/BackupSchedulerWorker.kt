@@ -117,6 +117,9 @@ class BackupSchedulerWorker(
                         maxRunMinutes = maxRunMinutes,
                         retention = config.retention,
                         claimedSlot = true,
+                        // Unlimited runs consume the whole staged set, so the stable
+                        // mirror boundary may advance afterwards.
+                        stageBoundaryCommit = effectiveBatchLimit == Int.MAX_VALUE,
                     )
                     ContextCompat.startForegroundService(
                         applicationContext,
