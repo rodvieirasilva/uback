@@ -71,7 +71,16 @@ home_ssid = ""
 # jobs = [
 #   { id = "daily", days = [1, 2, 3, 4, 5, 6, 7], hour = 23, minute = 30, recent_days = 2 },
 #   { id = "weekly", days = [7], hour = 3, minute = 15 },
+#   { id = "services", days = [1, 2, 3, 4, 5, 6, 7], hour = 4, minute = 15, selection = "services" },
 # ]
+
+# Named source sets, referenced by schedule jobs (`selection = "<id>"`) and
+# usable from the app's Selections picker. Ids are the source ids shown in the
+# app tree (built-in leaves or custom-folder ids like custom.data-adb-waxum).
+[selections.gallery]
+name = "Gallery"
+sources = ["camera.images", "camera.videos", "camera.raw", "screenshots"]
+
 
 # Optional declarative media-source tree.
 # When [sources] is omitted, UBack's built-in source tree is used.

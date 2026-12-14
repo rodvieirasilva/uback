@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -188,6 +189,49 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     _root_folder("services_boot", "/data/adb/modules", "services/modules", "Installed modules"),
 ]
 
+def _folder_id(path: str) -> str:
+    """Mirrors CustomFolderConfig's derived id for a folder/file path."""
+    slug = path.strip().strip("/").replace("/", "-").replace(" ", "-").replace("_", "-").lower()
+    slug = re.sub(r"[^a-z0-9-]", "", slug)
+    slug = re.sub(r"-{2,}", "-", slug).strip("-")
+    return f"custom.{slug or 'other'}"
+
+
+def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, object]]:
+    selections: dict[str, dict[str, object]] = {
+        "gallery": {
+            "name": "Gallery",
+            "sources": ["camera.images", "camera.videos", "camera.raw", "screenshots"],
+        },
+    }
+    root_paths = [str(e["path"]) for e in exporters if e.get("root") is True]
+    if root_paths:
+        selections["services"] = {
+            "name": "Services",
+            "sources": [_folder_id(path) for path in root_paths],
+        }
+    return selections
+
+
+def _schedule_jobs(selections: dict[str, dict[str, object]]) -> list[dict[str, object]]:
+    """Nice shared pattern: a daily incremental pass and a weekly full pass."""
+    jobs: list[dict[str, object]] = [
+        {"id": "daily", "days": [1, 2, 3, 4, 5, 6, 7], "hour": 23, "minute": 30, "recent_days": 2},
+        {"id": "weekly", "days": [7], "hour": 3, "minute": 15},
+    ]
+    if "services" in selections:
+        jobs.append(
+            {
+                "id": "services",
+                "days": [1, 2, 3, 4, 5, 6, 7],
+                "hour": 4,
+                "minute": 15,
+                "selection": "services",
+            }
+        )
+    return jobs
+
+
 PHONES: dict[str, dict[str, object]] = {
     "rodrigos23fe": {
         "folder": "rodrigos23fe",
@@ -274,15 +318,10 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
     schedule.setdefault("wifi_only", True)
     schedule.setdefault("gallery_auto_sync", True)
     schedule.setdefault("home_ssid", "")
-    # Same pattern for every phone: a daily incremental window (last 2 days) and a
-    # weekly full pass that re-checks every file.
-    schedule.setdefault(
-        "jobs",
-        [
-            {"id": "daily", "days": [1, 2, 3, 4, 5, 6, 7], "hour": 23, "minute": 30, "recent_days": 2},
-            {"id": "weekly", "days": [7], "hour": 3, "minute": 15},
-        ],
-    )
+    selections = _selections_for(exporters)
+    # Same pattern for every phone: daily incremental (last 2 days) + weekly full,
+    # plus a services-only window when the profile has root-backed sources.
+    schedule.setdefault("jobs", _schedule_jobs(selections))
 
     groups = dict(GROUPS)
     groups.update(spec.get("groups", {}))  # type: ignore[arg-type]
@@ -295,6 +334,7 @@ def build_phone_config(phone: str, spec: dict[str, object], base: dict[str, obje
         "whatsapp": wa,
         "telegram": tg,
         "schedule": schedule,
+        "selections": selections,
         "sources": {"groups": _used_groups(exporters, groups), "exporters": exporters},
     }
 

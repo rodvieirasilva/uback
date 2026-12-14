@@ -135,6 +135,29 @@ class ParseConfigTest(unittest.TestCase):
         self.assertFalse(destinations[1]["enabled"])
         self.assertEqual(destinations[1]["domain"], "us-east-1")
 
+    def test_build_defines_emits_selections_and_job_references(self) -> None:
+        self.config_path.write_text(
+            '[selections.gallery]\n'
+            'name = "Gallery"\n'
+            'sources = ["camera.images", "screenshots"]\n'
+            '\n'
+            '[schedule]\n'
+            'jobs = [\n'
+            '  { id = "daily", days = [1, 2], hour = 23, minute = 30, recent_days = 2 },\n'
+            '  { id = "services", hour = 4, selection = "gallery" },\n'
+            ']\n'
+        )
+        data = parse_config.load_config(self.config_path)
+        defines = parse_config.build_defines(self.root, data)
+        selections = json.loads(defines["UBACK_SELECTIONS"])
+        self.assertEqual(selections[0]["id"], "sel.gallery")
+        self.assertEqual(selections[0]["name"], "Gallery")
+        self.assertEqual(selections[0]["sourceIds"], ["camera.images", "screenshots"])
+        jobs = json.loads(defines["UBACK_SCHEDULE_JOBS"])
+        self.assertEqual(jobs[0]["recentDays"], 2)
+        self.assertEqual(jobs[0]["sourceSelection"], "")
+        self.assertEqual(jobs[1]["sourceSelection"], "sel.gallery")
+
     def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
         data = parse_config.load_config(self.config_path, "")
         with mock.patch.dict(os.environ, {}, clear=False):

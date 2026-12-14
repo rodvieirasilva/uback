@@ -4,6 +4,7 @@ import 'app_settings.dart';
 import 'custom_folder_config.dart';
 import 'schedule_settings.dart';
 import 'smb_destination_config.dart';
+import 'source_selection.dart';
 import 'source_tree_config.dart';
 
 /// Compile-time defaults injected via `--dart-define-from-file=dart_defines.json`
@@ -48,6 +49,8 @@ class CompileTimeDefaults {
       bool.fromEnvironment('UBACK_SCHEDULE_GALLERY_SYNC', defaultValue: true);
   static const String scheduleJobsJson =
       String.fromEnvironment('UBACK_SCHEDULE_JOBS', defaultValue: '');
+  static const String selectionsJson =
+      String.fromEnvironment('UBACK_SELECTIONS', defaultValue: '');
   static const String appVersion =
       String.fromEnvironment('UBACK_APP_VERSION', defaultValue: '1.3.0');
   static const String buildDate =
@@ -134,6 +137,7 @@ class CompileTimeDefaults {
         homeSsid: homeSsid,
         schedules: _declaredSchedules,
       ),
+      savedSelections: SourceSelection.decodeList(selectionsJson),
     );
   }
 

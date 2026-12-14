@@ -145,6 +145,19 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
     device = device if isinstance(device, dict) else {}
     schedule = data.get("schedule", {})
     schedule = schedule if isinstance(schedule, dict) else {}
+    selections = []
+    raw_selections = data.get("selections")
+    if isinstance(raw_selections, dict):
+        for selection_id, spec in raw_selections.items():
+            spec = spec if isinstance(spec, dict) else {}
+            name = str(spec.get("name", "")).strip() or str(selection_id)
+            raw_sources = spec.get("sources", [])
+            sources = []
+            if isinstance(raw_sources, list):
+                sources = [str(src).strip() for src in raw_sources if str(src).strip()]
+            selections.append(
+                {"id": f"sel.{selection_id}", "name": name, "sourceIds": sources}
+            )
     jobs = []
     raw_jobs = schedule.get("jobs")
     if isinstance(raw_jobs, list):
@@ -163,6 +176,11 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
                     "minute": min(59, max(0, _as_int(job.get("minute", 0), 0))),
                     "enabled": bool(job.get("enabled", True)),
                     "recentDays": max(0, _as_int(job.get("recent_days", 0), 0)),
+                    "sourceSelection": (
+                        f"sel.{str(job['selection']).strip()}"
+                        if str(job.get("selection", "")).strip()
+                        else ""
+                    ),
                 }
             )
     sources = data.get("sources", {})
@@ -209,6 +227,7 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_SCHEDULE_WIFI_ONLY": "true" if bool(schedule.get("wifi_only", True)) else "false",
         "UBACK_SCHEDULE_GALLERY_SYNC": "true" if bool(schedule.get("gallery_auto_sync", True)) else "false",
         "UBACK_SCHEDULE_JOBS": json.dumps(jobs, separators=(",", ":")) if jobs else "",
+        "UBACK_SELECTIONS": json.dumps(selections, separators=(",", ":")) if selections else "",
         "UBACK_SOURCE_TREE": json.dumps(source_tree, separators=(",", ":")) if source_tree else "",
         "UBACK_APP_VERSION": read_pubspec_version(repo_root),
         "UBACK_BUILD_DATE": read_build_date(repo_root),
