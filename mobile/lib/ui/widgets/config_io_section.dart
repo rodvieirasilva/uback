@@ -8,6 +8,7 @@ import '../../core/config/config_toml.dart';
 class ConfigIoSection extends StatelessWidget {
   final AppSettings settings;
   final Set<String> availableSourceIds;
+  final Set<String> availableGroupIds;
   final Set<String> destinationTypes;
   final bool telegramSupported;
   final Future<void> Function(AppSettings) onImport;
@@ -16,6 +17,7 @@ class ConfigIoSection extends StatelessWidget {
     super.key,
     required this.settings,
     required this.availableSourceIds,
+    this.availableGroupIds = const {},
     required this.destinationTypes,
     required this.telegramSupported,
     required this.onImport,
@@ -112,6 +114,7 @@ class ConfigIoSection extends StatelessWidget {
                   textCtrl.text,
                   current: settings,
                   availableSourceIds: availableSourceIds,
+                  availableGroupIds: availableGroupIds,
                   telegramSupported: telegramSupported,
                   destinationTypes: destinationTypes,
                 );

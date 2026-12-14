@@ -53,6 +53,10 @@ class ConfiguredExporter {
   final bool rootBacked;
   final bool includeHidden;
 
+  /// Root-backed folders: timestamped snapshot per run (default) or a stable,
+  /// incremental path mirroring the source tree.
+  final bool snapshot;
+
   const ConfiguredExporter({
     required this.groupId,
     required this.id,
@@ -68,6 +72,7 @@ class ConfiguredExporter {
     required this.app,
     this.rootBacked = false,
     this.includeHidden = false,
+    this.snapshot = true,
   });
 
   static ExporterKind _parseKind(String raw) => switch (raw.trim().toLowerCase()) {
@@ -116,6 +121,7 @@ class ConfiguredExporter {
           : ((map['app'] as String?) ?? 'whatsapp').trim(),
       rootBacked: map['root'] == true,
       includeHidden: map['include_hidden'] == true,
+      snapshot: map['snapshot'] != false,
     );
   }
 
@@ -145,6 +151,7 @@ class ConfiguredExporter {
       mediaKinds: media,
       rootBacked: rootBacked,
       includeHidden: includeHidden,
+      snapshot: snapshot,
     );
   }
 

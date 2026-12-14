@@ -18,6 +18,12 @@ data class CustomFolderSpec(
     val rootBacked: Boolean = false,
     /** Include dot-files/dot-folders (e.g. `.env`, `.ssh`) while walking this folder. */
     val includeHidden: Boolean = false,
+    /**
+     * Root-backed sources go to a timestamped snapshot folder per run by
+     * default; `false` mirrors the source tree at a stable path, so a re-run
+     * only uploads new files (the transfer client skips verified ones).
+     */
+    val snapshot: Boolean = true,
 ) {
     val normalizedRelativePath: String = relativePath
         .replace('\\', '/')
@@ -89,6 +95,7 @@ data class CustomFolderSpec(
                 mediaKinds = kinds,
                 rootBacked = map["rootBacked"] == true,
                 includeHidden = map["includeHidden"] == true,
+                snapshot = map["snapshot"] != false,
             )
         }
     }

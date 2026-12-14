@@ -111,8 +111,11 @@ abstract final class ConfigToml {
         ..writeln('[selections.${_bareKey(selection.id.replaceFirst('sel.', ''))}]')
         ..writeln('id = ${_value(selection.id)}')
         ..writeln('name = ${_value(selection.name)}')
-        ..writeln('sources = ${_value(selection.sourceIds.toList()..sort())}')
-        ..writeln();
+        ..writeln('sources = ${_value(selection.sourceIds.toList()..sort())}');
+      if (selection.groupIds.isNotEmpty) {
+        out.writeln('groups = ${_value(selection.groupIds.toList()..sort())}');
+      }
+      out.writeln();
     }
 
     final retention = settings.retention;
@@ -147,6 +150,7 @@ abstract final class ConfigToml {
     required Set<String> availableSourceIds,
     required bool telegramSupported,
     required Set<String> destinationTypes,
+    Set<String> availableGroupIds = const {},
   }) {
     final Map<String, dynamic> data;
     try {
@@ -212,15 +216,27 @@ abstract final class ConfigToml {
       final spec = _map(entry.value);
       final id = _string(spec['id']).isEmpty ? 'sel.${entry.key}' : _string(spec['id']);
       final sources = _stringList(spec['sources']);
+      final groups = _stringList(spec['groups']);
       final unknown = sources.where((s) => !availableSourceIds.contains(s)).toList();
       if (unknown.isNotEmpty) {
         warnings.add('Selection ${entry.key}: unknown sources ignored: ${unknown.join(', ')}');
+      }
+      if (availableGroupIds.isNotEmpty) {
+        final unknownGroups = groups.where((g) => !availableGroupIds.contains(g)).toList();
+        if (unknownGroups.isNotEmpty) {
+          warnings.add(
+            'Selection ${entry.key}: unknown groups ignored: ${unknownGroups.join(', ')}',
+          );
+        }
       }
       selections.add(
         SourceSelection(
           id: id,
           name: _string(spec['name']).isEmpty ? entry.key : _string(spec['name']),
           sourceIds: sources.where(availableSourceIds.contains).toSet(),
+          groupIds: availableGroupIds.isEmpty
+              ? groups.toSet()
+              : groups.where(availableGroupIds.contains).toSet(),
         ),
       );
     }

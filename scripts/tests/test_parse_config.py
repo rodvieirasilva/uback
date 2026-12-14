@@ -140,6 +140,7 @@ class ParseConfigTest(unittest.TestCase):
             '[selections.gallery]\n'
             'name = "Gallery"\n'
             'sources = ["camera.images", "screenshots"]\n'
+            'groups = ["camera"]\n'
             '\n'
             '[schedule]\n'
             'jobs = [\n'
@@ -153,6 +154,7 @@ class ParseConfigTest(unittest.TestCase):
         self.assertEqual(selections[0]["id"], "sel.gallery")
         self.assertEqual(selections[0]["name"], "Gallery")
         self.assertEqual(selections[0]["sourceIds"], ["camera.images", "screenshots"])
+        self.assertEqual(selections[0]["groups"], ["camera"])
         jobs = json.loads(defines["UBACK_SCHEDULE_JOBS"])
         self.assertEqual(jobs[0]["recentDays"], 2)
         self.assertEqual(jobs[0]["sourceSelection"], "")

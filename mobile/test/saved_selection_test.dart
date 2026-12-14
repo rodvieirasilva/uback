@@ -32,6 +32,7 @@ void main() {
       final selection = SourceSelection.create(
         name: 'Nightly Gallery',
         sourceIds: {'b', 'a'},
+        groupIds: {'camera'},
       );
       expect(selection.id, 'sel.nightly-gallery');
 
@@ -40,6 +41,7 @@ void main() {
       expect(restored.id, selection.id);
       expect(restored.name, 'Nightly Gallery');
       expect(restored.sourceIds, {'a', 'b'});
+      expect(restored.groupIds, {'camera'});
     });
 
     test('invalid json yields no selections', () {
@@ -82,6 +84,25 @@ void main() {
       await controller.removeSavedSelection(saved.id);
       expect(controller.savedSelections, isEmpty);
       expect(controller.isSelectionLocked, isFalse);
+    });
+
+    test('group references expand against the media tree', () async {
+      final groupSelection = const SourceSelection(
+        id: 'sel.camera',
+        name: 'Camera group',
+        sourceIds: {},
+        groupIds: {'camera'},
+      );
+      await controller.saveSettings(
+        controller.settings.copyWith(savedSelections: [groupSelection]),
+      );
+      await controller.applySavedSelection('sel.camera');
+
+      expect(
+        controller.settings.enabledSourceIds,
+        containsAll(['camera.images', 'camera.videos', 'camera.raw']),
+      );
+      expect(controller.activeSelection?.name, 'Camera group');
     });
   });
 

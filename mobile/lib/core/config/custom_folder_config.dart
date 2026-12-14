@@ -28,6 +28,11 @@ class CustomFolderConfig {
   /// Whether dot-files/dot-folders (e.g. `.env`, `.ssh`) are included in the scan.
   final bool includeHidden;
 
+  /// Root-backed sources are uploaded as one timestamped snapshot per run by
+  /// default. `false` keeps a stable path (mirroring the source tree), so
+  /// re-runs only upload new files - incremental, like the media sources.
+  final bool snapshot;
+
   const CustomFolderConfig({
     required this.id,
     required this.slug,
@@ -38,6 +43,7 @@ class CustomFolderConfig {
     this.mediaKinds = const [],
     this.rootBacked = false,
     this.includeHidden = false,
+    this.snapshot = true,
   });
 
   factory CustomFolderConfig.create({
@@ -75,6 +81,7 @@ class CustomFolderConfig {
     List<String> mediaKinds = const [],
     bool rootBacked = false,
     bool includeHidden = false,
+    bool snapshot = true,
   }) {
     final cleaned = _cleanRelativePath(relativePath);
     // Root-backed paths are absolute ("/data/adb/..."), not relative to /sdcard.
@@ -106,6 +113,7 @@ class CustomFolderConfig {
       mediaKinds: cleanKinds,
       rootBacked: rootBacked,
       includeHidden: includeHidden,
+      snapshot: snapshot,
     );
   }
 
@@ -129,6 +137,7 @@ class CustomFolderConfig {
           .toList(growable: false),
       rootBacked: map['rootBacked'] == true,
       includeHidden: map['includeHidden'] == true,
+      snapshot: map['snapshot'] != false,
     );
   }
 
@@ -142,6 +151,7 @@ class CustomFolderConfig {
         if (mediaKinds.isNotEmpty) 'mediaKinds': mediaKinds,
         if (rootBacked) 'rootBacked': true,
         if (includeHidden) 'includeHidden': true,
+        if (!snapshot) 'snapshot': false,
       };
 
   static String encodeList(List<CustomFolderConfig> folders) =>

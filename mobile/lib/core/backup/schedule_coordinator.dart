@@ -1,5 +1,6 @@
 import '../config/app_config.dart';
 import '../config/schedule_settings.dart';
+import '../config/source_selection.dart';
 import 'media_source.dart';
 import 'native_bridge.dart';
 
@@ -35,6 +36,7 @@ class ScheduleCoordinator {
     required AppSettings settings,
     required Set<String> availableIds,
     required String deviceFolder,
+    Set<String> Function(SourceSelection selection)? resolveSelection,
   }) async {
     final scheduleBridge = bridge;
     if (scheduleBridge == null) return;
@@ -44,12 +46,13 @@ class ScheduleCoordinator {
       return;
     }
     final sourcesByScheduleId = <String, Set<String>>{};
+    final resolve =
+        resolveSelection ?? (selection) => selection.sourceIds.where(availableIds.contains).toSet();
     for (final entry in schedule.schedules) {
       if (entry.sourceSelectionId.isEmpty) continue;
       for (final selection in settings.savedSelections) {
         if (selection.id == entry.sourceSelectionId) {
-          sourcesByScheduleId[entry.id] =
-              selection.sourceIds.where(availableIds.contains).toSet();
+          sourcesByScheduleId[entry.id] = resolve(selection);
         }
       }
     }

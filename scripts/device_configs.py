@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import re
 import sys
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -189,14 +188,6 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     _root_folder("services_boot", "/data/adb/modules", "services/modules", "Installed modules"),
 ]
 
-def _folder_id(path: str) -> str:
-    """Mirrors CustomFolderConfig's derived id for a folder/file path."""
-    slug = path.strip().strip("/").replace("/", "-").replace(" ", "-").replace("_", "-").lower()
-    slug = re.sub(r"[^a-z0-9-]", "", slug)
-    slug = re.sub(r"-{2,}", "-", slug).strip("-")
-    return f"custom.{slug or 'other'}"
-
-
 def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, object]]:
     selections: dict[str, dict[str, object]] = {
         "gallery": {
@@ -206,10 +197,8 @@ def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, o
     }
     root_paths = [str(e["path"]) for e in exporters if e.get("root") is True]
     if root_paths:
-        selections["services"] = {
-            "name": "Services",
-            "sources": [_folder_id(path) for path in root_paths],
-        }
+        # Reference the whole "services" group: it keeps following the tree.
+        selections["services"] = {"name": "Services", "groups": ["services"]}
     return selections
 
 

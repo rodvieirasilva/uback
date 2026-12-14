@@ -6,6 +6,7 @@ import '../config/app_config.dart';
 import '../config/custom_folder_config.dart';
 import '../config/smb_destination_config.dart';
 import '../config/source_selection.dart';
+import '../utils/path_sanitizer.dart';
 import 'backup_destination.dart';
 import 'backup_queue_tracker.dart';
 import 'image_video_media_exporter.dart';
@@ -320,6 +321,41 @@ class BackupController extends ChangeNotifier {
 
   List<SourceSelection> get savedSelections => _settings.savedSelections;
 
+  /// Group id (raw and sanitized) -> the leaf source ids it contains.
+  Map<String, Set<String>> get groupLeaves {
+    final map = <String, Set<String>>{};
+    void visit(MediaSource node) {
+      final key = node.id.replaceFirst(RegExp(r'^cfg\.'), '');
+      map[key] = node.leafIds;
+      map[PathSanitizer.sanitizeSourceFolder(key)] = node.leafIds;
+      for (final child in node.children) {
+        visit(child);
+      }
+    }
+
+    for (final source in _mediaSources) {
+      visit(source);
+    }
+    return map;
+  }
+
+  /// Expands a selection (explicit sources + group references) to available leaves.
+  Set<String> resolveSelection(SourceSelection selection) {
+    final available = _allRegisteredLeafIds;
+    final ids = selection.sourceIds.where(available.contains).toSet();
+    if (selection.groupIds.isNotEmpty) {
+      final leaves = groupLeaves;
+      for (final group in selection.groupIds) {
+        ids.addAll(
+          leaves[group] ??
+              leaves[PathSanitizer.sanitizeSourceFolder(group)] ??
+              const <String>{},
+        );
+      }
+    }
+    return ids.where(available.contains).toSet();
+  }
+
   SourceSelection? get activeSelection {
     for (final selection in _settings.savedSelections) {
       if (selection.id == _settings.activeSelectionId) return selection;
@@ -335,10 +371,9 @@ class BackupController extends ChangeNotifier {
   Future<SourceSelection> saveCurrentSelection(String name) async {
     final existing = activeSelection;
     final created = existing != null && existing.name == name.trim()
-        ? SourceSelection(
-            id: existing.id,
-            name: existing.name,
+        ? existing.copyWith(
             sourceIds: Set.unmodifiable(_settings.enabledSourceIds),
+            groupIds: const <String>{},
           )
         : SourceSelection.create(name: name, sourceIds: _settings.enabledSourceIds);
     final updated = [
@@ -357,10 +392,9 @@ class BackupController extends ChangeNotifier {
       if (selection.id == selectionId) match = selection;
     }
     if (match == null) return;
-    final available = _allRegisteredLeafIds;
     await _persistSession(
       _settings.copyWith(
-        enabledSourceIds: match.sourceIds.where(available.contains).toSet(),
+        enabledSourceIds: resolveSelection(match),
         activeSelectionId: match.id,
       ),
     );
@@ -469,6 +503,7 @@ class BackupController extends ChangeNotifier {
       settings: updated,
       availableIds: _allRegisteredLeafIds,
       deviceFolder: resolvedDeviceFolder,
+      resolveSelection: resolveSelection,
     );
     _connectionResult = null;
     notifyListeners();
@@ -502,6 +537,7 @@ class BackupController extends ChangeNotifier {
       settings: _settings,
       availableIds: _allRegisteredLeafIds,
       deviceFolder: resolvedDeviceFolder,
+      resolveSelection: resolveSelection,
     );
     _connectionResult = null;
     notifyListeners();

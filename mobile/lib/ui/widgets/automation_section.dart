@@ -331,7 +331,7 @@ class _ScheduleEntryCard extends StatelessWidget {
                 DropdownMenuItem(
                   value: selection.id,
                   child: Text(
-                    '${selection.name} (${selection.sourceIds.length})',
+                    selection.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

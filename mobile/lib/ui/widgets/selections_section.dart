@@ -108,7 +108,7 @@ class SelectionsSection extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text('${selection.sourceIds.length} sources'),
+                      subtitle: Text(selection.summary),
                       trailing: IconButton(
                         key: AppTestKeys.savedSelectionDelete(selection.id),
                         tooltip: 'Delete selection',

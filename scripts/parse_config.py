@@ -155,9 +155,18 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
             sources = []
             if isinstance(raw_sources, list):
                 sources = [str(src).strip() for src in raw_sources if str(src).strip()]
-            selections.append(
-                {"id": f"sel.{selection_id}", "name": name, "sourceIds": sources}
-            )
+            raw_groups = spec.get("groups", [])
+            groups = []
+            if isinstance(raw_groups, list):
+                groups = [str(grp).strip() for grp in raw_groups if str(grp).strip()]
+            entry: dict[str, object] = {
+                "id": f"sel.{selection_id}",
+                "name": name,
+                "sourceIds": sources,
+            }
+            if groups:
+                entry["groups"] = groups
+            selections.append(entry)
     jobs = []
     raw_jobs = schedule.get("jobs")
     if isinstance(raw_jobs, list):

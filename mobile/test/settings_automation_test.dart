@@ -155,7 +155,7 @@ void main() {
       await tester.ensureVisible(find.byKey(AppTestKeys.scheduleSelection('s1')));
       await tester.tap(find.byKey(AppTestKeys.scheduleSelection('s1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nightly (2)').last);
+      await tester.tap(find.text('Nightly').last);
       await tester.pumpAndSettle();
       expect(schedule.schedules.last.sourceSelectionId, 'sel.nightly');
       expect(find.textContaining('· Nightly'), findsWidgets);

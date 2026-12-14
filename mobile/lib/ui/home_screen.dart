@@ -257,7 +257,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text(l10n.savedSelectionSourceCount(selection.sourceIds.length)),
+                subtitle: Text(selection.summary),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

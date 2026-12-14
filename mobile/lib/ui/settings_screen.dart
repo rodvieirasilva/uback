@@ -406,6 +406,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ConfigIoSection(
           settings: ctrl.settings,
           availableSourceIds: ctrl.mediaSources.expand((s) => s.leafIds).toSet(),
+          availableGroupIds: ctrl.groupLeaves.keys.toSet(),
           destinationTypes: ctrl.availableDestinations.map((d) => d.id).toSet(),
           telegramSupported: CompileTimeDefaults.enableTelegram,
           onImport: (settings) async {
