@@ -264,6 +264,10 @@ class DeviceConfigsTest(unittest.TestCase):
         maildir = next(e for e in root_exporters if str(e["path"]).endswith("Maildir"))
         self.assertIs(maildir.get("snapshot"), False)
         self.assertIs(maildir.get("include_hidden"), False)
+        # Mail configs & state keep the timestamped snapshot layout (pruned to the last 5).
+        for suffix in ("mailbackup/state", "mailbackup/accounts.json", "mailbackup/.mbsyncrc"):
+            entry = next(e for e in root_exporters if str(e["path"]).endswith(suffix))
+            self.assertIsNot(entry.get("snapshot"), False)
         self.assertIn("/data/adb/adguardhome/data", [e["path"] for e in root_exporters])
         self.assertIn("/data/adb/waxum", [e["path"] for e in root_exporters])
         self.assertIn("/data/adb/service.d", [e["path"] for e in root_exporters])

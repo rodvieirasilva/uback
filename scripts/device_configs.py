@@ -199,11 +199,25 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
         snapshot=False,
         include_hidden=False,
     ),
+    # Configs & state are timestamped snapshots like the other services (last 5 kept).
+    _root_folder(
+        "services_mail",
+        "/data/adb/mailbackup/state",
+        "services/mailbackup/state",
+        "State",
+    ),
     _root_folder(
         "services_mail",
         "/data/adb/mailbackup/accounts.json",
         "services/mailbackup",
         "Accounts",
+        kind="file",
+    ),
+    _root_folder(
+        "services_mail",
+        "/data/adb/mailbackup/.mbsyncrc",
+        "services/mailbackup",
+        "mbsync config",
         kind="file",
     ),
 ]
