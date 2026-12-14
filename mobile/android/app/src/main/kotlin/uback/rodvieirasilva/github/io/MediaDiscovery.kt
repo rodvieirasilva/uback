@@ -317,16 +317,12 @@ object MediaDiscovery {
                             else -> ""
                         }
                         val spec = customFolders.firstOrNull { it.id == classified.sourceId }
-                        if (spec?.snapshot == false) {
-                            // Stable path: mirror the source tree so a re-run only
-                            // uploads new files (SHA-256 verified skip) - Maildir
-                            // cur/new/tmp structure preserved, plain files.
-                            listOf(classified.remoteSubpath.trim('/'), relativeDir.trim('/'))
-                                .filter { it.isNotEmpty() }
-                                .joinToString("/")
-                        } else {
-                            RootStaging.snapshotDir(classified.remoteSubpath, runStamp, relativeDir)
-                        }
+                        RootStaging.sourceDir(
+                            remoteSubpath = classified.remoteSubpath,
+                            stamp = runStamp,
+                            relativeDir = relativeDir,
+                            snapshot = spec?.snapshot != false,
+                        )
                     }
                     // Chat databases & backups are snapshots too (no media YYYY/MM layout).
                     classified.sourceId.endsWith(".databases") ||

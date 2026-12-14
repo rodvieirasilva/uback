@@ -125,6 +125,7 @@ sources = ["camera.images", "camera.videos", "camera.raw", "screenshots"]
 # media = ["image", "video"]        # optional media kind filter
 # root = true                      # optional: root-only path, staged through su at backup
 # include_hidden = true            # optional: also back up dot-files (.env, .ssh, ...)
+# snapshot = false                 # optional: stable path (incremental) instead of per-run timestamp
 # name = "DJI Drone"
 #
 # [[sources.exporters]]

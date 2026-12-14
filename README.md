@@ -160,7 +160,9 @@ Exporter kinds: `folder`, `file`, `whatsapp`, `telegram`, and `app` (any app-spe
 Groups are declared once under `[sources.groups.<id>]` (nested through `parent`) and exporters
 reference them by id, so the config is a real tree instead of repeating group names on every leaf.
 Folder exporters can also set `root = true` for root-only paths (staged through `su` at backup
-time, e.g. `/data/adb` service data) and `include_hidden = true` for dot-files like `.env`/`.ssh`.
+time, e.g. `/data/adb` service data), `include_hidden = true` for dot-files like `.env`/`.ssh`,
+and `snapshot = false` to mirror a root path at a stable destination (incremental re-runs,
+e.g. a Maildir) instead of one timestamped folder per run.
 Omit `[sources]` to keep the built-in tree. See `config.example.toml` for the full schema.
 
 ### 3. Common Tasks

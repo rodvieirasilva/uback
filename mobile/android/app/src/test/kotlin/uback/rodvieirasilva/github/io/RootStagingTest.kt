@@ -29,4 +29,26 @@ class RootStagingTest {
             RootStaging.snapshotDir("/services/sshd/etc/", "20261213_140500"),
         )
     }
+
+    @Test
+    fun `stable layout mirrors the source tree without a stamp`() {
+        assertEquals(
+            "services/mailbackup/Maildir/INBOX/cur",
+            RootStaging.sourceDir(
+                "services/mailbackup/Maildir",
+                "20261213_210000",
+                "INBOX/cur",
+                snapshot = false,
+            ),
+        )
+        assertEquals(
+            "services/mailbackup/Maildir/20261213_210000/INBOX/cur",
+            RootStaging.sourceDir(
+                "services/mailbackup/Maildir",
+                "20261213_210000",
+                "INBOX/cur",
+                snapshot = true,
+            ),
+        )
+    }
 }

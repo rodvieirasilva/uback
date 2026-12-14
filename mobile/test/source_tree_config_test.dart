@@ -99,6 +99,7 @@ void main() {
           'include': ['*.mp4', ' *.jpg '],
           'root': true,
           'include_hidden': true,
+          'snapshot': false,
         },
       ]).folders.single;
 
@@ -109,13 +110,24 @@ void main() {
       expect(folder.includePatterns, ['*.mp4', '*.jpg']);
       expect(folder.rootBacked, isTrue);
       expect(folder.includeHidden, isTrue);
+      expect(folder.snapshot, isFalse);
       expect(folder.toMap()['remoteSubpath'], 'drone');
       expect(folder.toMap()['includePatterns'], ['*.mp4', '*.jpg']);
       expect(folder.toMap()['rootBacked'], isTrue);
       expect(folder.toMap()['includeHidden'], isTrue);
+      expect(folder.toMap()['snapshot'], isFalse);
       final restored = CustomFolderConfig.fromMap(folder.toMap());
       expect(restored.rootBacked, isTrue);
       expect(restored.includeHidden, isTrue);
+      expect(restored.snapshot, isFalse);
+    });
+
+    test('snapshot defaults to true for regular folder exporters', () {
+      final folder = decode([
+        {'kind': 'folder', 'path': 'DJI/Media'},
+      ]).folders.single;
+      expect(folder.snapshot, isTrue);
+      expect(folder.toMap().containsKey('snapshot'), isFalse);
     });
 
     test('file exporter scans the parent folder filtered to the file name', () {

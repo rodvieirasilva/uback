@@ -139,6 +139,8 @@ def _root_folder(
     name: str,
     subtitle: str = "",
     kind: str = "folder",
+    snapshot: bool = True,
+    include_hidden: bool = True,
 ) -> dict[str, object]:
     """A root-only source (e.g. /data/adb service data) staged through `su` at backup."""
     entry: dict[str, object] = {
@@ -148,9 +150,11 @@ def _root_folder(
         "folder": folder,
         "name": name,
         "root": True,
-        "include_hidden": True,
+        "include_hidden": include_hidden,
         "enabled": True,
     }
+    if not snapshot:
+        entry["snapshot"] = False
     if subtitle:
         entry["subtitle"] = subtitle
     return entry
@@ -167,7 +171,7 @@ MOTOG8_GROUPS: dict[str, dict[str, str]] = {
     "services_sshd": {"name": "SSH", "parent": "services"},
     "services_glance": {"name": "Glance", "parent": "services"},
     "services_boot": {"name": "Boot & modules", "parent": "services"},
-    "services_termux": {"name": "Termux", "parent": "services"},
+    "services_mail": {"name": "Mail backup", "parent": "services"},
 }
 
 MOTOG8_FOLDERS: list[dict[str, object]] = [
@@ -186,6 +190,22 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     _root_folder("services_glance", "/data/adb/glance", "services/glance", "Glance data"),
     _root_folder("services_boot", "/data/adb/service.d", "services/service-d", "Magisk boot scripts"),
     _root_folder("services_boot", "/data/adb/modules", "services/modules", "Installed modules"),
+    # Maildir: stable mirror (incremental) and no dot-files (.mbsyncstate is not mail).
+    _root_folder(
+        "services_mail",
+        "/data/data/com.termux/files/home/mailbackup/Maildir",
+        "services/mailbackup/Maildir",
+        "Maildir",
+        snapshot=False,
+        include_hidden=False,
+    ),
+    _root_folder(
+        "services_mail",
+        "/data/data/com.termux/files/home/mailbackup/accounts.json",
+        "services/mailbackup",
+        "Accounts",
+        kind="file",
+    ),
 ]
 
 def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, object]]:

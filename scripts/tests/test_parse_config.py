@@ -254,7 +254,16 @@ class DeviceConfigsTest(unittest.TestCase):
 
         root_exporters = [e for e in exporters if e.get("root") is True]
         self.assertTrue(root_exporters)
-        self.assertTrue(all(e.get("include_hidden") is True for e in root_exporters))
+        self.assertTrue(
+            all(
+                e.get("include_hidden") is True
+                for e in root_exporters
+                if e.get("snapshot") is not False
+            )
+        )
+        maildir = next(e for e in root_exporters if str(e["path"]).endswith("Maildir"))
+        self.assertIs(maildir.get("snapshot"), False)
+        self.assertIs(maildir.get("include_hidden"), False)
         self.assertIn("/data/adb/adguardhome/data", [e["path"] for e in root_exporters])
         self.assertIn("/data/adb/waxum", [e["path"] for e in root_exporters])
         self.assertIn("/data/adb/service.d", [e["path"] for e in root_exporters])

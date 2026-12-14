@@ -57,6 +57,25 @@ object RootStaging {
             .filter { it.isNotEmpty() }
             .joinToString("/")
 
+    /**
+     * Destination dir for a staged root file.
+     *
+     * [snapshot] = true keeps one timestamped folder per run; false mirrors the
+     * source tree at a stable path so re-runs only upload new files (Maildir).
+     */
+    fun sourceDir(
+        remoteSubpath: String,
+        stamp: String,
+        relativeDir: String,
+        snapshot: Boolean,
+    ): String = if (snapshot) {
+        snapshotDir(remoteSubpath, stamp, relativeDir)
+    } else {
+        listOf(remoteSubpath.trim('/'), relativeDir.trim('/'))
+            .filter { it.isNotEmpty() }
+            .joinToString("/")
+    }
+
     private fun extract(source: String, target: File, log: File): Boolean = runCatching {
         val rootTar = ProcessBuilder("su", "-c", "tar -cf - -C ${shellQuote(source)} .")
             .redirectError(ProcessBuilder.Redirect.appendTo(log))
