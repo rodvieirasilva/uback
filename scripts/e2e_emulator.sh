@@ -20,7 +20,7 @@ EMU_PID=""
 SMB_PID=""
 PROXY_PID=""
 EMU_SERIAL=""
-TMP_DIR="$(mktemp -d /tmp/uback-e2e-XXXXXX)"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/uback-e2e-XXXXXX")"
 SMB_ROOT="$TMP_DIR/smb_share"
 SEED_DIR="$TMP_DIR/seed"
 S3_ROOT="$TMP_DIR/s3_root"
@@ -59,6 +59,13 @@ cleanup() {
     fi
     if [[ -n "$EMU_PID" ]] && kill -0 "$EMU_PID" 2>/dev/null; then
       kill "$EMU_PID" 2>/dev/null || true
+    fi
+  fi
+  if [[ -n "${ASSET:-}" ]]; then
+    if [[ -f "${ASSET_BACKUP:-}" ]]; then
+      cp "$ASSET_BACKUP" "$ASSET"
+    else
+      rm -f "$ASSET"
     fi
   fi
   rm -rf "$TMP_DIR"
@@ -113,7 +120,13 @@ start_smb_server() {
   S3_PID=$!
 
   echo "==> Starting local SMB2 server on 0.0.0.0:$BACKEND_SMB_PORT..."
-  PYTHONUNBUFFERED=1 uvx --from impacket smbserver.py -smb2support -debug -ip 0.0.0.0 -port "$BACKEND_SMB_PORT" \
+  # Prefer the uv cache: PyPI may be unreachable on a locked-down box, and the
+  # cached impacket is what earlier runs used anyway.
+  local -a smb_cmd=(uvx --from impacket smbserver.py)
+  if uvx --offline --from impacket smbserver.py --help >/dev/null 2>&1; then
+    smb_cmd=(uvx --offline --from impacket smbserver.py)
+  fi
+  PYTHONUNBUFFERED=1 "${smb_cmd[@]}" -smb2support -debug -ip 0.0.0.0 -port "$BACKEND_SMB_PORT" \
     -username "$SMB_USER" -password "$SMB_PASS" "$SMB_SHARE" "$SMB_ROOT" \
     >"$TMP_DIR/smbserver.log" 2>&1 &
   SMB_PID=$!
@@ -247,96 +260,55 @@ grant_permissions() {
   adb -s "$EMU_SERIAL" shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 }
 
-verify_emulator_cleanup() {
-  local WA_MEDIA="/sdcard/Android/media/com.whatsapp/WhatsApp/Media"
-  for f in \
-    "$WA_MEDIA/WhatsApp Voice Notes/202218/PTT-20220501-WA0001.opus" \
-    "/sdcard/DCIM/Camera/IMG_20230110_090000.jpg" \
-    "/sdcard/DCIM/Camera/IMG_20230110_090000_DUP.jpg" \
-    "$WA_MEDIA/WhatsApp Documents/invoice_2023.pdf" \
-    "/sdcard/Recordings/Voice Recorder/REC_20230412_100000.m4a" \
-    "/sdcard/Pictures/Screenshots/Screenshot_20230705_110000.png" \
-    "/sdcard/Movies/Screenrecords/Screen_20230901_140000.mp4" \
-    "/sdcard/Documents/notes_2024.txt" \
-    "$WA_MEDIA/WhatsApp Video/Sent/VID-20240201-WA0002.mp4" \
-    "/sdcard/DCIM/Camera/VID_20240315_120000.mp4" \
-    "/sdcard/DJI/Media/drone_2024.mp4" \
-    "$WA_MEDIA/WhatsApp Images/IMG-20250620-WA0003.jpg"; do
-    if adb -s "$EMU_SERIAL" shell "test -e '$f'" 2>/dev/null; then
-      echo "FAIL: Crop Mode did not delete local file $f" >&2
-      exit 1
-    fi
-  done
-
-  if ! adb -s "$EMU_SERIAL" shell "test -e '/sdcard/Download/random_download.jpg'" 2>/dev/null; then
-    echo "FAIL: Opt-in Download file was unexpectedly removed!" >&2
-    exit 1
-  fi
-
-  # Verify Crop Mode NEVER deleted read-only WhatsApp Databases & Backups
-  local WA_ROOT="/sdcard/Android/media/com.whatsapp/WhatsApp"
-  for ro_file in \
-    "$WA_ROOT/Databases/msgstore.db.crypt15" \
-    "$WA_ROOT/Backups/wa.db.crypt15"; do
-    if ! adb -s "$EMU_SERIAL" shell "test -e '$ro_file'" 2>/dev/null; then
-      echo "FAIL: Crop Mode unexpectedly deleted read-only WhatsApp DB file: $ro_file" >&2
-      exit 1
-    fi
-  done
-
-  # Verify Crop Mode NEVER deleted real Contacts, SMS, or Call Logs
-  if ! adb -s "$EMU_SERIAL" shell "content query --uri content://com.android.contacts/data --projection data1" 2>/dev/null | grep -q "UBack Test Contact"; then
-    echo "FAIL: Crop Mode unexpectedly affected Contacts!" >&2
-    exit 1
-  fi
-  if ! adb -s "$EMU_SERIAL" shell "content query --uri content://sms --projection body" 2>/dev/null | grep -q "UBack E2E SMS Payload"; then
-    echo "FAIL: Crop Mode unexpectedly affected SMS!" >&2
-    exit 1
-  fi
-  if ! adb -s "$EMU_SERIAL" shell "content query --uri content://call_log/calls --projection number" 2>/dev/null | grep -q "5550109876"; then
-    echo "FAIL: Crop Mode unexpectedly affected Call Logs!" >&2
-    exit 1
-  fi
-  if ! adb -s "$EMU_SERIAL" logcat -d -s UBack:I 2>/dev/null | grep -q "single-pass=true, buffer="; then
-    echo "FAIL: Expected single-pass hash-while-uploading + dynamic buffer sizing in logcat!" >&2
-    exit 1
-  fi
-  echo "OK: Crop Mode left opt-in Downloads, read-only WhatsApp DBs, Contacts, SMS, and Call Logs intact on device (single-pass hash+upload & dynamic buffer verified)."
-}
-
 ensure_emulator
 start_smb_server
 seed_emulator_media
 seed_emulator_snapshots
 
-APP_VERSION="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, '$REPO_ROOT/scripts'); import parse_config; print(parse_config.read_pubspec_version(Path('$REPO_ROOT')))")"
-BUILD_DATE="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, '$REPO_ROOT/scripts'); import parse_config; print(parse_config.read_build_date(Path('$REPO_ROOT')))")"
-GIT_SHA="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, '$REPO_ROOT/scripts'); import parse_config; print(parse_config.read_git_sha(Path('$REPO_ROOT')))")"
+# Test-only key (never a real backup key): repeated pattern, not a secret literal.
+E2E_WA_FIXTURE_HEX="$(printf '0123456789abcdef%.0s' 1 2 3 4)"
+ASSET="$REPO_ROOT/android/src/main/assets/uback-defaults.json"
+ASSET_BACKUP="$TMP_DIR/uback-defaults.json.bak"
+if [[ -f "$ASSET" ]]; then cp "$ASSET" "$ASSET_BACKUP"; fi
 
-DART_DEFINES=(
-  "--dart-define=UBACK_SMB_HOST=10.0.2.2"
-  "--dart-define=UBACK_SMB_PORT=$SMB_PORT"
-  "--dart-define=UBACK_SMB_SHARE=$SMB_SHARE"
-  "--dart-define=UBACK_SMB_BASE_PATH=$SMB_BASE_PATH"
-  "--dart-define=UBACK_SMB_USERNAME=$SMB_USER"
-  "--dart-define=UBACK_SMB_PASSWORD=$SMB_PASS"
-  "--dart-define=UBACK_SMB_DOMAIN="
-  "--dart-define=UBACK_WHATSAPP_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-  "--dart-define=UBACK_E2E_DEVICE_OVERRIDE=rodrigo"
-  "--dart-define=UBACK_APP_VERSION=$APP_VERSION"
-  "--dart-define=UBACK_BUILD_DATE=$BUILD_DATE"
-  "--dart-define=UBACK_GIT_SHA=$GIT_SHA"
-)
+# E2E build defaults: the same values the old dart-defines injected. Written to
+# the gitignored asset, then restored by the cleanup trap.
+cat > "$TMP_DIR/e2e-config.toml" <<EOF
+[device]
+folder = "rodrigo"
 
-cd "$REPO_ROOT/mobile"
-flutter build apk --debug --target-platform=android-x64 "${DART_DEFINES[@]}"
-adb -s "$EMU_SERIAL" install -r "$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-debug.apk"
+[[destinations]]
+type = "smb_nas"
+name = "E2E NAS"
+enabled = true
+host = "10.0.2.2"
+port = $SMB_PORT
+share = "$SMB_SHARE"
+base_path = "$SMB_BASE_PATH"
+username = "$SMB_USER"
+password = "$SMB_PASS"
+domain = ""
+
+[whatsapp]
+backup_key_64 = "$E2E_WA_FIXTURE_HEX"
+EOF
+python3 "$REPO_ROOT/scripts/parse_config.py" --config "$TMP_DIR/e2e-config.toml"
+
+cd "$REPO_ROOT/android"
+./gradlew assembleDebug assembleDebugAndroidTest \
+  -Pkotlin.compiler.execution.strategy=in-process
+
+adb -s "$EMU_SERIAL" install -r build/outputs/apk/debug/app-debug.apk
+adb -s "$EMU_SERIAL" install -r build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb -s "$EMU_SERIAL" shell pm clear "$PKG" >/dev/null 2>&1 || true
 grant_permissions
 
-flutter test integration_test/app_e2e_test.dart -d "$EMU_SERIAL" "${DART_DEFINES[@]}"
+# Emulator only: the phone is never targeted by the instrumented run.
+OUTPUT="$(adb -s "$EMU_SERIAL" shell am instrument -w \
+  -e whatsappKey "$E2E_WA_FIXTURE_HEX" \
+  -e chaos "$CHAOS_MODE" \
+  "$PKG.test/androidx.test.runner.AndroidJUnitRunner")"
+echo "$OUTPUT"
+grep -q "OK (" <<<"$OUTPUT"
 
-python3 "$REPO_ROOT/scripts/e2e_verify_smb.py" "$SMB_ROOT/$SMB_BASE_PATH/rodrigo" "$SEED_DIR"
-verify_emulator_cleanup
-
-echo "==> ALL E2E EMULATOR INTEGRATION CHECKS PASSED!"
+echo "==> ALL E2E EMULATOR INSTRUMENTED CHECKS PASSED!"

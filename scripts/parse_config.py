@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parse local config TOML (base + optional device profile) into mobile/dart_defines.json.
+"""Parse local config TOML (base + optional device profile) into android/src/main/assets/uback-defaults.json.
 
 The config file is gitignored and may contain secrets. This script NEVER prints secret
 values: it only reports which sections/profile were loaded.
@@ -27,7 +27,13 @@ import tomllib
 
 
 def read_pubspec_version(repo_root: Path) -> str:
-    pubspec = repo_root / "mobile" / "pubspec.yaml"
+    # Native app: the version lives in gradle.properties (UBACK_VERSION).
+    gradle_properties = repo_root / "android" / "gradle.properties"
+    if gradle_properties.exists():
+        for line in gradle_properties.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("UBACK_VERSION="):
+                return line.split("=", 1)[1].strip()
+    pubspec = repo_root / "android" / "pubspec.yaml"
     if not pubspec.exists():
         return "1.0.0"
     for line in pubspec.read_text(encoding="utf-8").splitlines():
@@ -47,6 +53,120 @@ def read_git_sha(repo_root: Path) -> str:
         return out
     except Exception:
         return ""
+
+
+PROVIDER_KNOWN_KEYS = {
+    "id",
+    "type",
+    "parent",
+    "name",
+    "paths",
+    "destination",
+    "media_types",
+    "include",
+    "include_hidden",
+    "enabled_by_default",
+    "settings",
+    "export",
+    "variants",
+}
+
+PROVIDER_TYPES = {
+    "group",
+    "media",
+    "folder",
+    "root",
+    "whatsappdatabase",
+    "whatsappdatabasedelta",
+    "telegramdatabase",
+    "contacts",
+    "sms",
+    "calllogs",
+}
+
+
+def _clean_list(value: object, *, lower: bool = False) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for item in value:
+        text = str(item).strip()
+        if not text:
+            continue
+        out.append(text.lower() if lower else text)
+    return out
+
+
+def normalize_providers(raw: object) -> list[dict]:
+    """Normalizes ``[[sources.providers]]`` entries into one stable shape.
+
+    Raises ``ValueError`` on a missing id, a duplicate id, or an unknown type:
+    these would silently drop or shadow a source at runtime.
+    """
+    providers: list[dict] = []
+    seen: set[str] = set()
+    for index, entry in enumerate(raw if isinstance(raw, list) else []):
+        if not isinstance(entry, dict):
+            continue
+        provider_id = str(entry.get("id", "")).strip()
+        if not provider_id:
+            raise ValueError(f"sources.providers[{index}]: id is required")
+        if provider_id in seen:
+            raise ValueError(f"sources.providers: duplicate id '{provider_id}'")
+        seen.add(provider_id)
+        provider_type = str(entry.get("type", "group")).strip().lower() or "group"
+        if provider_type not in PROVIDER_TYPES:
+            raise ValueError(
+                f"sources.providers '{provider_id}': unknown type '{provider_type}'"
+            )
+        paths = _clean_list(entry.get("paths"))
+        if provider_type in ("media", "folder", "root") and not paths:
+            raise ValueError(f"sources.providers '{provider_id}': paths are required")
+        export = entry.get("export")
+        export = export if isinstance(export, dict) else {}
+        formatter = str(export.get("formatter", "")).strip().lower()
+        template = str(export.get("template", "")).strip()
+        variants = []
+        for variant in entry.get("variants") if isinstance(entry.get("variants"), list) else []:
+            if not isinstance(variant, dict):
+                continue
+            variants.append(
+                {
+                    "name": str(variant.get("name", "")).strip(),
+                    "engine": str(variant.get("engine", "")).strip().lower(),
+                    "formatter": str(variant.get("formatter", "")).strip().lower(),
+                    "template": str(variant.get("template", "")).strip(),
+                }
+            )
+        providers.append(
+            {
+                "id": provider_id,
+                "type": provider_type,
+                "parent": str(entry.get("parent", "")).strip(),
+                "name": str(entry.get("name", "")).strip() or provider_id,
+                "paths": paths,
+                "destination": str(entry.get("destination", "")).strip()
+                or provider_id.replace(".", "/"),
+                "mediaTypes": _clean_list(entry.get("media_types"), lower=True),
+                "include": _clean_list(entry.get("include")),
+                "includeHidden": bool(entry.get("include_hidden", False)),
+                "enabledByDefault": bool(entry.get("enabled_by_default", False)),
+                "settings": str(entry.get("settings", "")).strip() or provider_type,
+                "export": {
+                    "formatter": formatter,
+                    "template": template,
+                },
+                "variants": variants,
+                # Anything else (`whatsapp_key`, `overrides`, future keys) is kept
+                # so a provider can override its type's defaults.
+                "overrides": {
+                    str(key): value
+                    for key, value in entry.items()
+                    if key not in PROVIDER_KNOWN_KEYS
+                },
+            }
+        )
+    return providers
 
 
 def read_build_date(repo_root: Path) -> str:
@@ -75,13 +195,28 @@ def deep_merge(base: object, override: object) -> object:
     return merged
 
 
-def load_config(config_path: Path, profile: str = "") -> dict[str, object]:
-    """Loads a TOML config and deep-merges `[profiles.<profile>]` over the base."""
-    if not config_path.exists():
-        return {}
-    with config_path.open("rb") as f:
-        data = tomllib.load(f)
+def load_config(
+    config_path: Path,
+    profile: str = "",
+    configs_dir: Path | None = None,
+) -> dict[str, object]:
+    """Loads a TOML config and deep-merges `[profiles.<profile>]` over the base.
+
+    When [configs_dir] is given, the layered layout is used instead of a single
+    file: `configs_dir/base/*.toml|*.json` first, then the same for
+    `configs_dir/<profile>/` (later files win). Files are merged in lexical
+    order, so numeric prefixes control precedence.
+    """
     profile_name = profile.strip().lower()
+    if configs_dir is not None:
+        data = merge_config_dir(configs_dir / "base")
+        if profile_name and (configs_dir / profile_name).is_dir():
+            data = deep_merge(data, merge_config_dir(configs_dir / profile_name))  # type: ignore[assignment]
+    elif not config_path.exists():
+        return {}
+    else:
+        with config_path.open("rb") as f:
+            data = tomllib.load(f)
     if profile_name:
         profiles = data.get("profiles", {})
         if isinstance(profiles, dict) and isinstance(profiles.get(profile_name), dict):
@@ -92,6 +227,85 @@ def load_config(config_path: Path, profile: str = "") -> dict[str, object]:
         if isinstance(telegram, dict):
             telegram["enabled"] = bool(data["enable_telegram"])
     return data
+
+
+CONFIG_FILE_SUFFIXES = (".toml", ".json")
+
+
+def merge_config_dir(config_dir: Path) -> dict[str, object]:
+    """Deep-merges every TOML/JSON file in [config_dir], in lexical order.
+
+    Missing directories are empty, so a phone directory only needs the files it
+    actually overrides.
+    """
+    if not config_dir.is_dir():
+        return {}
+    merged: dict[str, object] = {}
+    for path in sorted(config_dir.iterdir()):
+        if not path.is_file() or path.suffix.lower() not in CONFIG_FILE_SUFFIXES:
+            continue
+        if path.suffix.lower() == ".json":
+            parsed = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            with path.open("rb") as f:
+                parsed = tomllib.load(f)
+        if not isinstance(parsed, dict):
+            raise ValueError(f"{path}: config root must be an object")
+        merged = deep_merge(merged, parsed)  # type: ignore[assignment]
+    return merged
+
+
+def resolve_configs_dir(repo_root: Path, explicit: str | None) -> Path | None:
+    raw = (explicit or os.environ.get("UBACK_CONFIGS_DIR", "")).strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    return path if path.is_absolute() else repo_root / path
+
+
+def normalize_exporters(raw: object) -> list[dict]:
+    """One naming pattern: `type` everywhere (`kind` is accepted and renamed)."""
+    exporters: list[dict] = []
+    for entry in raw if isinstance(raw, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        normalized = dict(entry)
+        legacy_kind = str(normalized.pop("kind", "")).strip().lower()
+        source_type = str(normalized.get("type", "")).strip().lower() or legacy_kind
+        if source_type:
+            normalized["type"] = source_type
+        exporters.append(normalized)
+    return exporters
+
+
+def source_defaults(data: dict[str, object]) -> dict[str, dict[str, object]]:
+    """Per-type defaults from `[sources.defaults]`, keyed by lower-case type.
+
+    Accepts both shapes:
+      [[sources.defaults]]  type = "whatsapp"  whatsapp_key_env = "..."
+      [sources.defaults.whatsapp]  whatsapp_key_env = "..."
+
+    A provider entry can override a default for its own subtree.
+    """
+    sources = data.get("sources", {})
+    sources = sources if isinstance(sources, dict) else {}
+    raw = sources.get("defaults", [])
+    entries: list[dict[str, object]] = []
+    if isinstance(raw, list):
+        entries = [entry for entry in raw if isinstance(entry, dict)]
+    elif isinstance(raw, dict):
+        entries = [
+            {"type": key, **value}
+            for key, value in raw.items()
+            if isinstance(value, dict)
+        ]
+    out: dict[str, dict[str, object]] = {}
+    for entry in entries:
+        source_type = str(entry.get("type", "")).strip().lower()
+        if not source_type:
+            continue
+        out[source_type] = {**out.get(source_type, {}), **entry}
+    return out
 
 
 def resolve_config_path(repo_root: Path, explicit: str | None) -> Path:
@@ -141,10 +355,12 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
     whatsapp = data.get("whatsapp", {})
     whatsapp = whatsapp if isinstance(whatsapp, dict) else {}
     telegram = dict(data.get("telegram", {})) if isinstance(data.get("telegram"), dict) else {}
+    # `[sources.defaults]` entries override the legacy top-level chat tables.
+    defaults = source_defaults(data)
+    whatsapp = {**whatsapp, **defaults.get("whatsapp", {})}
+    telegram = {**telegram, **defaults.get("telegram", {})}
     rclone = data.get("rclone", {})
     rclone = rclone if isinstance(rclone, dict) else {}
-    rootservice = data.get("rootservice", {})
-    rootservice = rootservice if isinstance(rootservice, dict) else {}
     device = data.get("device", {})
     device = device if isinstance(device, dict) else {}
     schedule = data.get("schedule", {})
@@ -238,14 +454,21 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
             name = str(spec.get("name", "")).strip() or str(group_id)
             parent = str(spec.get("parent", "")).strip()
             groups.append({"id": str(group_id), "name": name, "parent": parent})
-    exporters = []
-    if isinstance(sources.get("exporters"), list):
-        exporters = [e for e in sources["exporters"] if isinstance(e, dict)]
-    source_tree = {"groups": groups, "exporters": exporters} if (groups or exporters) else {}
+    exporters = normalize_exporters(sources.get("exporters"))
+    providers = normalize_providers(sources.get("providers"))
+    source_tree = (
+        {
+            "groups": groups,
+            "exporters": exporters,
+            **({"providers": providers} if providers else {}),
+        }
+        if (groups or exporters or providers)
+        else {}
+    )
 
     whatsapp_key = os.environ.get("UBACK_WHATSAPP_KEY_OVERRIDE")
     if whatsapp_key is None:
-        whatsapp_key = str(whatsapp.get("backup_key_64", ""))
+        whatsapp_key = str(whatsapp.get("whatsapp_key") or whatsapp.get("backup_key_64", ""))
     else:
         whatsapp_key = whatsapp_key.strip()
 
@@ -262,11 +485,6 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
         "UBACK_SMB_PARALLEL": "true" if bool(smb.get("parallel_enabled", False)) else "false",
         "UBACK_DESTINATIONS": json.dumps(destinations, separators=(",", ":")) if destinations else "",
         "UBACK_WHATSAPP_KEY": whatsapp_key,
-        "UBACK_ENABLE_TELEGRAM": "true" if bool(telegram.get("enabled", True)) else "false",
-        "UBACK_ENABLE_RCLONE": "true" if bool(rclone.get("enabled", False)) else "false",
-        "UBACK_ENABLE_ROOT_SERVICE": (
-            "true" if bool(rootservice.get("enabled", False)) else "false"
-        ),
         "UBACK_RCLONE_PATH": str(rclone.get("path", "")),
         "UBACK_RCLONE_ROOT": "true" if bool(rclone.get("root", False)) else "false",
         "UBACK_RCLONE_ARGS": json.dumps(
@@ -305,28 +523,40 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
 
 
 def write_defines(repo_root: Path, defines: dict[str, str], out_path: Path | None = None) -> Path:
-    target = out_path or repo_root / "mobile" / "dart_defines.json"
+    target = out_path or (
+        repo_root / "android" / "src" / "main" / "assets" / "uback-defaults.json"
+    )
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w", encoding="utf-8") as f:
-        json.dump(defines, f, indent=2)
+        json.dump(defines, f, indent=2, sort_keys=True)
         f.write("\n")
+    os.chmod(target, 0o600)
     return target
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", default=None, help="Config TOML (default: $UBACK_CONFIG_FILE or config.toml)")
+    parser.add_argument(
+        "--configs",
+        default=None,
+        help="Layered config dir (base/ + <profile>/ *.toml|*.json; default: $UBACK_CONFIGS_DIR)",
+    )
     parser.add_argument("--profile", default=None, help="Profile name under [profiles.<name>] (default: $UBACK_PROFILE)")
-    parser.add_argument("--out", default=None, help="Output JSON (default: mobile/dart_defines.json)")
+    parser.add_argument("--out", default=None, help="Output JSON (default: android/dart_defines.json)")
     args = parser.parse_args(argv)
 
     repo_root = Path(__file__).resolve().parent.parent
     profile = args.profile if args.profile is not None else os.environ.get("UBACK_PROFILE", "")
     config_path = resolve_config_path(repo_root, args.config)
+    configs_dir = resolve_configs_dir(repo_root, args.configs)
     out_path = Path(args.out) if args.out else None
 
-    data = load_config(config_path, profile)
-    if config_path.exists():
+    data = load_config(config_path, profile, configs_dir=configs_dir)
+    if configs_dir is not None:
+        suffix = f" (profile: {profile})" if profile.strip() else ""
+        print(f"Loaded layered config from {configs_dir}{suffix}")
+    elif config_path.exists():
         suffix = f" (profile: {profile})" if profile.strip() else ""
         print(f"Loaded compile-time defaults from {config_path}{suffix}")
     else:

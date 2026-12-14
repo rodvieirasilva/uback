@@ -26,29 +26,28 @@ jobs:
           install: true
           cache: true
 
-      - name: Resolve and validate release tag against mobile/pubspec.yaml
+      - name: Resolve and validate release tag against android/gradle.properties
         id: version
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          PUBSPEC_VER="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, 'scripts'); import parse_config; print(parse_config.read_pubspec_version(Path('.')))")"
-          SEMVER="${PUBSPEC_VER%%+*}"
+          APP_VER="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, 'scripts'); import parse_config; print(parse_config.read_pubspec_version(Path('.')))")"
+          SEMVER="${APP_VER%%+*}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "pubspec=$PUBSPEC_VER" >> "$GITHUB_OUTPUT"
+          echo "appver=$APP_VER" >> "$GITHUB_OUTPUT"
           if [[ "$TAG" != "v$SEMVER" ]]; then
-            echo "ERROR: Tag '$TAG' does not match mobile/pubspec.yaml version 'v$SEMVER' ($PUBSPEC_VER)" >&2
+            echo "ERROR: Tag '$TAG' does not match UBACK_VERSION 'v$SEMVER' ($APP_VER)" >&2
             exit 1
           fi
 
       - name: Verify clean working tree (no secret config files)
         run: |
-          if [[ -f config.toml || -f mobile/dart_defines.json ]]; then
+          if [[ -f config.toml || -f android/src/main/assets/uback-defaults.json ]]; then
             echo "ERROR: Secret config files must never exist in Release CI!" >&2
             exit 1
           fi
 
-      - name: Install Flutter dependencies & run static checks + unit/widget tests
+      - name: Static checks + unit tests
         run: |
-          (cd mobile && mise exec -- flutter pub get)
           mise run analyze
           mise run coverage
 
@@ -65,8 +64,8 @@ jobs:
         run: |
           TAG="${{ steps.version.outputs.tag }}"
           mkdir -p dist
-          cp mobile/build/app/outputs/flutter-apk/app-release.apk "dist/uback-${TAG}.apk"
-          cp mobile/build/app/outputs/flutter-apk/app-release.apk "dist/uback-latest.apk"
+          cp android/build/outputs/apk/release/app-release.apk "dist/uback-${TAG}.apk"
+          cp android/build/outputs/apk/release/app-release.apk "dist/uback-latest.apk"
           (cd dist && sha256sum "uback-${TAG}.apk" > "uback-${TAG}.apk.sha256")
           cat "dist/uback-${TAG}.apk.sha256"
 

@@ -1,0 +1,270 @@
+package uback.rodvieirasilva.github.io
+
+import android.os.Bundle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.security.MessageDigest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import uback.rodvieirasilva.github.io.backup.BackupForegroundService
+import uback.rodvieirasilva.github.io.backup.BackupItemPayload
+import uback.rodvieirasilva.github.io.backup.BackupJobRequest
+import uback.rodvieirasilva.github.io.backup.BackupSessionBus
+import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.discovery.MediaDiscovery
+import uback.rodvieirasilva.github.io.discovery.MediaSourceClassifier
+import uback.rodvieirasilva.github.io.transfer.MediaCleaner
+import uback.rodvieirasilva.github.io.transfer.SmbConnectionConfig
+import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
+import uback.rodvieirasilva.github.io.transfer.TransferOutcome
+
+/**
+ * Instrumented E2E of the backup engine on a device with the seeded media and
+ * the local SMB2 server (scripts/e2e_emulator.sh).
+ *
+ * Covers the invariants the old Flutter E2E proved: classification into the
+ * pinned source ids, global oldest-first ordering and per-source caps, a real
+ * verified SMB transfer with SHA-256 read-back, and the deletion gate.
+ */
+@RunWith(AndroidJUnit4::class)
+class BackupEngineE2eTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val args: Bundle get() = InstrumentationRegistry.getArguments()
+    private val whatsappKey: String get() = args.getString("whatsappKey") ?: ""
+
+    private fun count(stats: Map<String, Map<String, Any>>, id: String): Long =
+        (stats[id]?.get("count") as? Number)?.toLong() ?: 0L
+
+    @Test
+    fun seededMediaClassifiesIntoThePinnedSources() {
+        val stats = MediaDiscovery.getSourceStats(context, emptyList(), whatsappKey)
+
+        assertEquals(2L, count(stats, "camera.images"))
+        assertEquals(1L, count(stats, "camera.videos"))
+        assertEquals(1L, count(stats, "screenshots"))
+        assertEquals(1L, count(stats, "screen_recordings"))
+        assertEquals(1L, count(stats, "whatsapp.received.audios"))
+        assertEquals(1L, count(stats, "whatsapp.received.documents"))
+        assertEquals(1L, count(stats, "whatsapp.sent.videos"))
+        // Databases are read-only user files; the delta is a generated file.
+        assertEquals(2L, count(stats, "whatsapp.databases"))
+        assertEquals(1L, count(stats, "recordings"))
+        assertEquals(1L, count(stats, "documents"))
+    }
+
+    @Test
+    fun discoverOrdersOldestFirstAndCapsPerSource() {
+        val all = MediaDiscovery.discover(
+            context,
+            enabledSources = MediaSourceClassifier.ALL_BUILTIN_SOURCE_IDS,
+            whatsappKey = whatsappKey,
+        )
+        assertTrue("expected discovered items", all.isNotEmpty())
+
+        val capped = MediaDiscovery.discover(
+            context,
+            enabledSources = MediaSourceClassifier.ALL_BUILTIN_SOURCE_IDS,
+            perSourceLimit = 1,
+            whatsappKey = whatsappKey,
+        )
+        assertTrue("cap must reduce the list", capped.size < all.size)
+        assertEquals(capped.size, capped.map { it.sourceId }.toSet().size)
+        capped.zipWithNext().forEach { (a, b) ->
+            assertTrue("oldest-first", a.createdAtMs <= b.createdAtMs)
+        }
+    }
+
+    @Test
+    fun customFolderIsDiscoveredAndClassified() {
+        val spec = CustomFolderSpec(
+            id = "custom.dji-media",
+            relativePath = "DJI/Media",
+            remoteSubpath = "custom/dji-media",
+        )
+        val stats = MediaDiscovery.getSourceStats(context, listOf(spec), whatsappKey)
+        assertEquals(1L, count(stats, "custom.dji-media"))
+
+        val items = MediaDiscovery.discover(
+            context,
+            enabledSources = setOf("custom.dji-media"),
+            customFolders = listOf(spec),
+            whatsappKey = whatsappKey,
+        )
+        assertTrue(items.isNotEmpty())
+        assertEquals("custom.dji-media", items.first().sourceId)
+        assertEquals("custom/dji-media", items.first().sourceFolder)
+    }
+
+    @Test
+    fun fullServiceCopyRunTransfersTheSelection() {
+        val items = MediaDiscovery.discover(
+            context,
+            enabledSources = setOf("camera.images"),
+            whatsappKey = whatsappKey,
+        )
+        assertTrue("expected camera images", items.isNotEmpty())
+        val config = SmbConnectionConfig(
+            host = "10.0.2.2",
+            port = 4455,
+            share = "safe",
+            basePath = "local/phone",
+            username = "testuser",
+            password = "testpass",
+            domain = "",
+        )
+        BackupSessionBus.pendingRequest = BackupJobRequest(
+            smbConfig = config,
+            mode = "copy",
+            deviceFolder = "rodrigo",
+            items = items.map { item ->
+                BackupItemPayload(
+                    id = item.id,
+                    contentUri = item.contentUri,
+                    fileName = item.fileName,
+                    localPath = item.localPath,
+                    sourceFolder = item.sourceFolder,
+                    sizeBytes = item.sizeBytes,
+                    createdAtMs = item.createdAtMs,
+                    isSnapshot = item.isSnapshot,
+                    isReadOnly = item.isReadOnly,
+                    deltaScope = item.deltaScope,
+                    deltaMaxRowId = item.deltaMaxRowId,
+                    remoteDirRel = item.remoteDirRel,
+                )
+            },
+            destinationType = "smb_nas",
+            trigger = "manual",
+        )
+        androidx.core.content.ContextCompat.startForegroundService(
+            context,
+            android.content.Intent(context, BackupForegroundService::class.java).apply {
+                action = BackupForegroundService.ACTION_START
+            },
+        )
+
+        val deadline = android.os.SystemClock.elapsedRealtime() + 180_000
+        var event: Map<String, Any?> = emptyMap()
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            Thread.sleep(500)
+            event = BackupSessionBus.latestEvent
+            if (event["state"] in setOf("completed", "error", "cancelled")) break
+        }
+        // This is the regression guard for "it stops after the list completes".
+        assertEquals("completed", event["state"])
+        assertTrue(((event["transferred"] as? Number)?.toInt() ?: 0) > 0)
+
+        SmbTransferClient(config).use { client ->
+            client.reconnect()
+            // Share-relative path: base path + device folder + source dir.
+            val remote = client.readSmallFileBytes(
+                "local/phone/rodrigo/camera/2023/01/IMG_20230110_090000.jpg",
+            )
+            assertTrue("uploaded file missing on the NAS", remote != null)
+        }
+    }
+
+    /**
+     * Chaos mode (UBACK_E2E_CHAOS=1): the local SMB server sits behind a proxy
+     * that throttles traffic and drops the connection once mid-transfer, so a
+     * successful verified transfer proves retry + reconnect.
+     */
+    @Test
+    fun transferSurvivesSlowLinkAndMidTransferDisconnect() {
+        org.junit.Assume.assumeTrue(
+            "chaos mode only (UBACK_E2E_CHAOS=1)",
+            args.getString("chaos") == "1",
+        )
+        val local = File("/sdcard/DCIM/Camera/VID_20240315_120000.mp4")
+        assertTrue("chaos seed missing: ${local.path}", local.isFile)
+        assertTrue("chaos seed should be big enough to be torn", local.length() > 512 * 1024)
+
+        val config = SmbConnectionConfig(
+            host = "10.0.2.2",
+            port = 4455,
+            share = "safe",
+            basePath = "local/phone",
+            username = "testuser",
+            password = "testpass",
+            domain = "",
+        )
+        SmbTransferClient(config).use { client ->
+            client.reconnect()
+            val result = client.backupFileWithVerification(
+                localFile = local,
+                remoteDirRel = "chaos/${System.currentTimeMillis()}",
+                fileName = local.name,
+                createdAtMs = System.currentTimeMillis(),
+                onStage = {},
+                onBytesProgress = {},
+                isCancelled = { false },
+            )
+            assertEquals(TransferOutcome.TRANSFERRED_VERIFIED, result.outcome)
+        }
+    }
+
+    @Test
+    fun verifiedTransferUploadsAndReadsBackTheSameSha256() {
+        val local = File("/sdcard/DCIM/Camera/IMG_20230110_090000.jpg")
+        assertTrue("seeded camera image missing: ${local.path}", local.isFile)
+
+        val config = SmbConnectionConfig(
+            host = "10.0.2.2",
+            port = 4455,
+            share = "safe",
+            basePath = "local/phone",
+            username = "testuser",
+            password = "testpass",
+            domain = "",
+        )
+        val remoteDir = "e2e/${System.currentTimeMillis()}"
+
+        SmbTransferClient(config).use { client ->
+            client.reconnect()
+            val result = client.backupFileWithVerification(
+                localFile = local,
+                remoteDirRel = remoteDir,
+                fileName = local.name,
+                createdAtMs = System.currentTimeMillis(),
+                onStage = {},
+                onBytesProgress = {},
+                isCancelled = { false },
+            )
+            assertEquals(TransferOutcome.TRANSFERRED_VERIFIED, result.outcome)
+
+            val remote = client.readSmallFileBytes("$remoteDir/${local.name}")
+            assertTrue("remote read-back failed", remote != null)
+            assertEquals(sha256(local), sha256(remote!!))
+        }
+    }
+
+    @Test
+    fun deletionGateDeletesOnlyVerifiedFiles() {
+        // Read-only sources are data, not a special case in the cleaner.
+        assertEquals(
+            SourceCatalog.DeletePolicy.NEVER,
+            SourceCatalog.deletePolicy("whatsapp.databases"),
+        )
+        assertEquals(
+            SourceCatalog.DeletePolicy.NEVER,
+            SourceCatalog.deletePolicy("whatsapp_business.databases"),
+        )
+        assertEquals(
+            SourceCatalog.DeletePolicy.VERIFIED,
+            SourceCatalog.deletePolicy("camera.images"),
+        )
+
+        val temp = File.createTempFile("uback-e2e", ".txt", context.cacheDir)
+        temp.writeText("verified")
+        assertTrue(MediaCleaner.deleteVerifiedFile(context, temp.absolutePath, null))
+        assertFalse(temp.exists())
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun sha256(file: File): String = sha256(file.readBytes())
+}

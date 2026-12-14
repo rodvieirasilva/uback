@@ -2,9 +2,10 @@
 useDefault = true
 
 [[allowlists]]
-description = "Allow synthetic E2E/unit test fixtures and README example"
+description = "Allow synthetic E2E/unit test fixtures and README example (both tree names: history keeps mobile/)"
 paths = [
   '''README\.md$''',
+  '''android/test/.*_test\.dart$''',
   '''mobile/test/.*_test\.dart$''',
   '''scripts/e2e_.*\.(py|sh)$''',
 ]

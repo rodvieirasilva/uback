@@ -1,5 +1,9 @@
 # Copy this file to config.toml (or config.<phone>.local.toml) and fill in your local
 # backup details. These files are gitignored and will NEVER be committed.
+#
+# Layered alternative: `mise run config-phones-layered` writes configs/base/ plus
+# configs/<phone>/ overrides (also gitignored, 0600), merged in lexical order by
+# `parse_config.py --configs configs --profile <phone>`.
 
 # One or more backup destinations. Every enabled entry runs in order (the first
 # enabled one becomes the primary). Supported types: "smb_nas" (SMB2/SMB3 share)
@@ -80,9 +84,9 @@ home_ssid = ""
 #   { id = "incremental", days = [1, 2, 3, 4, 5, 6, 7], hour = 4, minute = 15, selection = "incremental", batch_limit = 0, max_run_minutes = 0, mode = "copy" },
 # ]
 
-# Optional rclone transfer engine (hidden from the UI, TOML-only). Build-gated
-# like Telegram: fetch the binary with `mise run fetch-rclone` and build with
-# `-PubackEnableRclone=true`; otherwise jobs fall back to the smbj engine.
+# Optional rclone transfer engine (hidden from the UI, TOML-only). Fetch the
+# binary with `mise run fetch-rclone`; it is packaged and detected at runtime,
+# otherwise jobs fall back to the smbj engine.
 # A job opts in with engine = "rclone" and may override root/args.
 # [rclone]
 # enabled = true          # false/absent -> engine unavailable, jobs fall back to smbj
@@ -108,7 +112,7 @@ sources = ["camera.images", "camera.videos", "camera.raw", "screenshots"]
 # name lives in exactly one entry instead of being repeated on every leaf.
 # Folder/file exporters are matched before the built-in rules, so reusing a
 # built-in id (e.g. "camera.images") overrides its folder mapping.
-# Exporter kinds:
+# Exporter types:
 #   app      - a built-in app-specific source (id = native source id, e.g. "camera.images")
 #   folder   - any device folder (path), optionally filtered by include globs / media kinds
 #   file     - one specific file (path) or a folder filtered to one file name
@@ -127,16 +131,16 @@ sources = ["camera.images", "camera.videos", "camera.raw", "screenshots"]
 #
 # [[sources.exporters]]
 # group = "camera"                 # reference to a declared group id
-# kind = "app"
+# type = "app"
 # id = "camera.images"
 # name = "Images"
 # subtitle = "Camera photos"
-# folder = "camera"                # remote sub-path (for folder/file kinds)
+# folder = "camera"                # remote sub-path (for folder/file types)
 # enabled = true
 #
 # [[sources.exporters]]
 # group = "media_photos"
-# kind = "folder"
+# type = "folder"
 # path = "DJI/Media"
 # folder = "custom/dji-drone"
 # include = ["*.mp4", "*.jpg"]      # optional file-name globs
@@ -147,14 +151,70 @@ sources = ["camera.images", "camera.videos", "camera.raw", "screenshots"]
 # name = "DJI Drone"
 #
 # [[sources.exporters]]
-# kind = "whatsapp"                # no group = top-level leaf
+# type = "whatsapp"                # no group = top-level leaf
 # name = "WhatsApp"
 # parts = ["media", "databases", "deltas"]
 #
 # [[sources.exporters]]
-# kind = "telegram"
+# type = "telegram"
 # name = "Telegram"
 # parts = ["media", "deltas"]
+
+# New provider schema (docs/SOURCES.md). Every node is one provider; `parent`
+# builds the tree at any depth and a `group` provider is visual only. The
+# legacy `[[sources.exporters]]` entries above still work; ids must stay stable.
+#
+# [[sources.providers]]
+# id = "camera"
+# type = "group"
+# name = "Camera"
+#
+# [[sources.providers]]
+# id = "camera.images"
+# type = "media"                  # MediaStore-backed
+# parent = "camera"
+# paths = ["DCIM/Camera"]
+# media_types = ["image"]         # optional filter
+#
+# [[sources.providers]]
+# id = "whatsapp.received.images"
+# type = "folder"                 # filesystem walk (WhatsApp media is a folder)
+# parent = "whatsapp.received"
+# paths = ["Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"]
+# destination = "whatsapp/received/images"
+#
+# [[sources.providers]]
+# id = "whatsapp.databases"
+# type = "whatsappdatabase"       # never deleted; snapshot layout
+# parent = "whatsapp"
+# paths = ["Android/media/com.whatsapp/WhatsApp/Databases"]
+#
+# [[sources.providers]]
+# id = "whatsapp.deltas"
+# type = "whatsappdatabasedelta"   # decrypt + incremental rows + watermarks
+# parent = "whatsapp"
+#
+# [[sources.providers]]
+# id = "services.mihomo"
+# type = "root"                   # inherits folder, reads through su
+# parent = "services"
+# paths = ["/data/adb/mihomo"]
+# [sources.providers.export]
+# formatter = "mirror"            # date | mirror | snapshot | flat | template
+#
+# Per-type defaults live in [sources.defaults]; a provider can override them
+# with its own keys (e.g. whatsapp_key on one folder provider). Declaring
+# telegram twice still shows one API key card.
+#
+# [[sources.defaults]]
+# type = "whatsapp"
+# whatsapp_key_env = "WHATSAPP_64DIGI_<device>"  # or whatsapp_key = "<64 hex>"
+#
+# [[sources.defaults]]
+# type = "telegram"
+# enabled = true
+# api_id = "123"
+# api_hash = "<32-char hex from my.telegram.org>"
 
 # Optional per-device profile overrides. Profiles are deep-merged over the base
 # config by `scripts/parse_config.py --profile <name>`:

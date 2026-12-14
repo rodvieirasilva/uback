@@ -11,6 +11,6 @@
     "**/__pycache__/**",
     "dist-local/**",
     "docs/screenshots/**",
-    "mobile/pubspec.lock"
+    "android/pubspec.lock"
   ]
 }
