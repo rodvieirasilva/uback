@@ -12,6 +12,7 @@ import '../core/utils/path_sanitizer.dart';
 import 'widgets/adaptive_layout.dart';
 import 'widgets/automation_section.dart';
 import 'widgets/connection_banner.dart';
+import 'widgets/config_io_section.dart';
 import 'widgets/connectors_section.dart';
 import 'widgets/custom_folders_section.dart';
 import 'widgets/destinations_section.dart';
@@ -400,6 +401,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           statusText: _scheduleStatus,
           runNowBusy: _scheduleRunBusy,
           onRunNow: _schedule.enabled ? _runScheduleNow : null,
+        ),
+        const SettingsSectionDivider(),
+        ConfigIoSection(
+          settings: ctrl.settings,
+          availableSourceIds: ctrl.mediaSources.expand((s) => s.leafIds).toSet(),
+          destinationTypes: ctrl.availableDestinations.map((d) => d.id).toSet(),
+          telegramSupported: CompileTimeDefaults.enableTelegram,
+          onImport: (settings) async {
+            await ctrl.saveSettings(settings);
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Configuration imported')),
+            );
+          },
         ),
         const SettingsSectionDivider(),
         SelectionsSection(
