@@ -16,6 +16,11 @@ class BackupSchedule {
   /// Only back up files modified in the last N days (0 = everything).
   final int recentDays;
 
+  /// Per-window overrides of the schedule-wide limits (null = inherit).
+  /// 0 means unlimited.
+  final int? batchLimit;
+  final int? maxRunMinutes;
+
   const BackupSchedule({
     required this.id,
     this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
@@ -24,6 +29,8 @@ class BackupSchedule {
     this.enabled = true,
     this.sourceSelectionId = '',
     this.recentDays = 0,
+    this.batchLimit,
+    this.maxRunMinutes,
   });
 
   static const List<String> weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -45,6 +52,8 @@ class BackupSchedule {
     bool? enabled,
     String? sourceSelectionId,
     int? recentDays,
+    int? batchLimit,
+    int? maxRunMinutes,
   }) =>
       BackupSchedule(
         id: id,
@@ -54,6 +63,8 @@ class BackupSchedule {
         enabled: enabled ?? this.enabled,
         sourceSelectionId: sourceSelectionId ?? this.sourceSelectionId,
         recentDays: recentDays ?? this.recentDays,
+        batchLimit: batchLimit ?? this.batchLimit,
+        maxRunMinutes: maxRunMinutes ?? this.maxRunMinutes,
       );
 
   Map<String, Object?> toMap() => {
@@ -64,6 +75,8 @@ class BackupSchedule {
         'enabled': enabled,
         'sourceSelection': sourceSelectionId,
         'recentDays': recentDays,
+        if (batchLimit != null) 'batchLimit': batchLimit,
+        if (maxRunMinutes != null) 'maxRunMinutes': maxRunMinutes,
       };
 
   factory BackupSchedule.fromMap(Map<String, dynamic> map) => BackupSchedule(
@@ -78,6 +91,8 @@ class BackupSchedule {
         enabled: map['enabled'] != false,
         sourceSelectionId: (map['sourceSelection'] ?? '').toString(),
         recentDays: ((map['recentDays'] as num?)?.toInt() ?? 0).clamp(0, 3650),
+        batchLimit: (map['batchLimit'] as num?)?.toInt().clamp(0, 100000),
+        maxRunMinutes: (map['maxRunMinutes'] as num?)?.toInt().clamp(0, 10080),
       );
 
   static String encodeList(List<BackupSchedule> schedules) =>

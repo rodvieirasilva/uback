@@ -59,6 +59,8 @@ data class BackupJobRequest(
     val maxRunMinutes: Int = 0,
     /** Snapshots to keep per source family on the destination (empty = no pruning). */
     val retention: Map<String, Int> = emptyMap(),
+    /** True when a scheduler worker claimed [BackupSessionBus.isRunning] for this request. */
+    val claimedSlot: Boolean = false,
 )
 
 object BackupSessionBus {
@@ -88,6 +90,14 @@ object BackupSessionBus {
     val cancelRequested = AtomicBoolean(false)
     val pauseRequested = AtomicBoolean(false)
     private val pauseLock = Object()
+
+    /** Atomically claims the single backup slot; false when a backup is already active. */
+    fun tryClaimRun(): Boolean = isRunning.compareAndSet(false, true)
+
+    /** Releases a claimed slot when the run never reached the service. */
+    fun releaseRun() {
+        isRunning.set(false)
+    }
 
     fun requestPause() {
         if (!isRunning.get() || cancelRequested.get()) return
@@ -225,10 +235,20 @@ class BackupForegroundService : Service() {
 
         val request = BackupSessionBus.pendingRequest
         if (request == null) {
-            stopSelf()
+            // A second start intent can arrive after the first one consumed the
+            // request: never stop a service that is still driving a backup.
+            if (activeJob?.isActive != true) stopSelf()
             return START_NOT_STICKY
         }
         BackupSessionBus.pendingRequest = null
+
+        if (activeJob?.isActive == true) {
+            // One backup at a time; a running pass is never cancelled (the first
+            // Maildir run can take days). Drop the new request instead.
+            if (request.claimedSlot) BackupSessionBus.releaseRun()
+            UbackLog.w("UBack", "Backup already running; dropping the new request")
+            return START_NOT_STICKY
+        }
 
         BackupNotifications.ensureChannel(this)
         val modeVerb = if (request.mode == "crop") "Moving" else "Backing up"
@@ -250,7 +270,6 @@ class BackupForegroundService : Service() {
         }
 
         acquireLocks()
-        activeJob?.cancel()
         activeJob = serviceScope.launch {
             try {
                 runBackup(request)

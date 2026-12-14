@@ -98,8 +98,14 @@ abstract final class ConfigToml {
         ..writeln('minute = ${_value(job.minute)}')
         ..writeln('enabled = ${_value(job.enabled)}')
         ..writeln('recent_days = ${_value(job.recentDays)}')
-        ..writeln('selection = ${_value(_selectionKey(settings, job.sourceSelectionId))}')
-        ..writeln();
+        ..writeln('selection = ${_value(_selectionKey(settings, job.sourceSelectionId))}');
+      if (job.batchLimit != null) {
+        out.writeln('batch_limit = ${_value(job.batchLimit)}');
+      }
+      if (job.maxRunMinutes != null) {
+        out.writeln('max_run_minutes = ${_value(job.maxRunMinutes)}');
+      }
+      out.writeln();
     }
 
     out
@@ -266,6 +272,14 @@ abstract final class ConfigToml {
         if (selectionId.isNotEmpty && !selections.any((s) => s.id == selectionId)) {
           errors.add('Schedule "$id" references unknown selection "$selectionKey"');
         }
+        final jobBatchLimit = (job['batch_limit'] as num?)?.toInt();
+        if (jobBatchLimit != null && jobBatchLimit < 0) {
+          errors.add('Schedule "$id": batch_limit must be >= 0 (0 = unlimited)');
+        }
+        final jobMaxRun = (job['max_run_minutes'] as num?)?.toInt();
+        if (jobMaxRun != null && jobMaxRun < 0) {
+          errors.add('Schedule "$id": max_run_minutes must be >= 0 (0 = unlimited)');
+        }
         jobs.add(
           BackupSchedule(
             id: id,
@@ -275,6 +289,8 @@ abstract final class ConfigToml {
             enabled: job['enabled'] as bool? ?? true,
             sourceSelectionId: selectionId,
             recentDays: ((job['recent_days'] as num?)?.toInt() ?? 0).clamp(0, 3650),
+            batchLimit: jobBatchLimit?.clamp(0, 100000),
+            maxRunMinutes: jobMaxRun?.clamp(0, 10080),
           ),
         );
       }

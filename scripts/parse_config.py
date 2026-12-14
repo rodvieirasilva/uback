@@ -190,6 +190,14 @@ def build_defines(repo_root: Path, data: dict[str, object], profile: str = "") -
                         if str(job.get("selection", "")).strip()
                         else ""
                     ),
+                    "batchLimit": (
+                        max(0, _as_int(job["batch_limit"], 0)) if "batch_limit" in job else None
+                    ),
+                    "maxRunMinutes": (
+                        max(0, _as_int(job["max_run_minutes"], 0))
+                        if "max_run_minutes" in job
+                        else None
+                    ),
                 }
             )
     sources = data.get("sources", {})

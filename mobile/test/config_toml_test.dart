@@ -81,6 +81,8 @@ wifi_only = true
               minute: 30,
               recentDays: 2,
               sourceSelectionId: 'sel.gallery',
+              batchLimit: 0,
+              maxRunMinutes: 0,
             ),
           ],
         ),
@@ -118,6 +120,8 @@ wifi_only = true
       expect(out.schedule.homeSsid, 'Home');
       expect(out.schedule.schedules.single.sourceSelectionId, 'sel.gallery');
       expect(out.schedule.schedules.single.recentDays, 2);
+      expect(out.schedule.schedules.single.batchLimit, 0);
+      expect(out.schedule.schedules.single.maxRunMinutes, 0);
       expect(out.savedSelections.single.name, 'Gallery');
       expect(out.savedSelections.single.groupIds, {'camera'});
       expect(out.activeSelectionId, 'sel.gallery');

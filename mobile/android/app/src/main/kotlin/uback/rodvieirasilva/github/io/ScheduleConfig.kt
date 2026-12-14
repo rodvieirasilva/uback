@@ -14,6 +14,9 @@ data class ScheduleEntry(
     val sourceIds: Set<String> = emptySet(),
     /** Only back up files modified in the last N days (0 = everything). */
     val recentDays: Int = 0,
+    /** Per-window overrides (null = inherit [ScheduleConfig]); 0 = unlimited. */
+    val batchLimit: Int? = null,
+    val maxRunMinutes: Int? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -23,6 +26,10 @@ data class ScheduleEntry(
         .put("enabled", enabled)
         .put("sourceIds", JSONArray(sourceIds.sorted()))
         .put("recentDays", recentDays)
+        .apply {
+            batchLimit?.let { put("batchLimit", it) }
+            maxRunMinutes?.let { put("maxRunMinutes", it) }
+        }
 
     companion object {
         fun fromJson(obj: JSONObject): ScheduleEntry = ScheduleEntry(
@@ -38,6 +45,12 @@ data class ScheduleEntry(
             enabled = obj.optBoolean("enabled", true),
             sourceIds = obj.optJSONArray("sourceIds")?.toStringList()?.toSet() ?: emptySet(),
             recentDays = obj.optInt("recentDays", 0).coerceAtLeast(0),
+            batchLimit = if (obj.has("batchLimit")) obj.optInt("batchLimit").coerceAtLeast(0) else null,
+            maxRunMinutes = if (obj.has("maxRunMinutes")) {
+                obj.optInt("maxRunMinutes").coerceAtLeast(0)
+            } else {
+                null
+            },
         )
 
         fun fromMap(map: Map<*, *>): ScheduleEntry = ScheduleEntry(
@@ -52,6 +65,8 @@ data class ScheduleEntry(
                 ?.toSet()
                 ?: emptySet(),
             recentDays = ((map["recentDays"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
+            batchLimit = (map["batchLimit"] as? Number)?.toInt()?.coerceAtLeast(0),
+            maxRunMinutes = (map["maxRunMinutes"] as? Number)?.toInt()?.coerceAtLeast(0),
         )
     }
 }

@@ -144,8 +144,8 @@ class ParseConfigTest(unittest.TestCase):
             '\n'
             '[schedule]\n'
             'jobs = [\n'
-            '  { id = "daily", days = [1, 2], hour = 23, minute = 30, recent_days = 2 },\n'
-            '  { id = "services", hour = 4, selection = "gallery" },\n'
+            '  { id = "daily", days = [1, 2], hour = 23, minute = 30, recent_days = 2, batch_limit = 0 },\n'
+            '  { id = "services", hour = 4, selection = "gallery", max_run_minutes = 0 },\n'
             ']\n'
         )
         data = parse_config.load_config(self.config_path)
@@ -158,7 +158,11 @@ class ParseConfigTest(unittest.TestCase):
         jobs = json.loads(defines["UBACK_SCHEDULE_JOBS"])
         self.assertEqual(jobs[0]["recentDays"], 2)
         self.assertEqual(jobs[0]["sourceSelection"], "")
+        self.assertEqual(jobs[0]["batchLimit"], 0)
+        self.assertIsNone(jobs[0]["maxRunMinutes"])
         self.assertEqual(jobs[1]["sourceSelection"], "sel.gallery")
+        self.assertEqual(jobs[1]["maxRunMinutes"], 0)
+        self.assertIsNone(jobs[1]["batchLimit"])
 
     def test_build_defines_has_empty_tree_and_key_by_default(self) -> None:
         data = parse_config.load_config(self.config_path, "")
@@ -271,6 +275,8 @@ class DeviceConfigsTest(unittest.TestCase):
         jobs = config["schedule"]["jobs"]  # type: ignore[index]
         incremental_job = next(j for j in jobs if j["id"] == "incremental")
         self.assertEqual(incremental_job["selection"], "incremental")
+        self.assertEqual(incremental_job.get("batch_limit"), 0)
+        self.assertEqual(incremental_job.get("max_run_minutes"), 0)
         # Mail configs & state keep the timestamped snapshot layout (pruned to the last 5).
         for suffix in ("mailbackup/state", "mailbackup/accounts.json", "mailbackup/.mbsyncrc"):
             entry = next(e for e in root_exporters if str(e["path"]).endswith(suffix))

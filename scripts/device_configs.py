@@ -284,6 +284,10 @@ def _schedule_jobs(selections: dict[str, dict[str, object]]) -> list[dict[str, o
                 "hour": 4,
                 "minute": 15,
                 "selection": "incremental",
+                # A first Maildir pass has hundreds of thousands of files: no
+                # batch cut-off and no run deadline (0 = unlimited).
+                "batch_limit": 0,
+                "max_run_minutes": 0,
             }
         )
     return jobs

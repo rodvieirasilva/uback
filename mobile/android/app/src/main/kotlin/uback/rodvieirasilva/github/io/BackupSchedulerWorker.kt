@@ -41,6 +41,10 @@ class BackupSchedulerWorker(
             return Result.failure()
         }
         val scheduleEntry = config.schedules.firstOrNull { it.id == scheduleId }
+        // Per-window overrides win; 0 means unlimited (a first Maildir pass can take days).
+        val batchLimit = scheduleEntry?.batchLimit ?: config.batchLimit
+        val maxRunMinutes = scheduleEntry?.maxRunMinutes ?: config.maxRunMinutes
+        val effectiveBatchLimit = batchLimit.takeIf { it > 0 } ?: Int.MAX_VALUE
         fun rescheduleNext() {
             if (scheduleId == ScheduleWork.NOW_ID || isGallery) return
             if (scheduleEntry != null && scheduleEntry.enabled) {
@@ -68,57 +72,70 @@ class BackupSchedulerWorker(
             }
             if (decision != ScheduleDecision.RUN) return Result.success()
 
-            return runCatching {
-                setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
-                val items = withContext(Dispatchers.IO) {
-                    val enabledSources = when {
-                        isGallery -> config.gallerySourceIds
-                        scheduleEntry?.sourceIds?.isNotEmpty() == true -> scheduleEntry.sourceIds
-                        else -> config.enabledSourceIds
+            // One scheduled run at a time: the claim also serializes discovery and
+            // root staging, so two windows can never overlap on a long first pass.
+            if (!BackupSessionBus.tryClaimRun()) return Result.success()
+            var handedOff = false
+            try {
+                return runCatching {
+                    setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
+                    val items = withContext(Dispatchers.IO) {
+                        val enabledSources = when {
+                            isGallery -> config.gallerySourceIds
+                            scheduleEntry?.sourceIds?.isNotEmpty() == true -> scheduleEntry.sourceIds
+                            else -> config.enabledSourceIds
+                        }
+                        val discovered = MediaDiscovery.discover(
+                            context = applicationContext,
+                            enabledSources = enabledSources,
+                            customFolders = config.customFolders,
+                            perSourceLimit = effectiveBatchLimit,
+                            whatsappKey = config.whatsappKey,
+                        )
+                        val recentDays = if (isGallery) 0 else scheduleEntry?.recentDays ?: 0
+                        val cutoffMs = if (recentDays > 0) {
+                            System.currentTimeMillis() - recentDays * 86_400_000L
+                        } else {
+                            0L
+                        }
+                        discovered
+                            .filter { cutoffMs == 0L || it.createdAtMs >= cutoffMs }
+                            .sortedBy { it.createdAtMs }
+                            .take(effectiveBatchLimit)
                     }
-                    val discovered = MediaDiscovery.discover(
-                        context = applicationContext,
-                        enabledSources = enabledSources,
-                        customFolders = config.customFolders,
-                        perSourceLimit = config.batchLimit,
-                        whatsappKey = config.whatsappKey,
-                    )
-                    val recentDays = if (isGallery) 0 else scheduleEntry?.recentDays ?: 0
-                    val cutoffMs = if (recentDays > 0) {
-                        System.currentTimeMillis() - recentDays * 86_400_000L
-                    } else {
-                        0L
-                    }
-                    discovered
-                        .filter { cutoffMs == 0L || it.createdAtMs >= cutoffMs }
-                        .sortedBy { it.createdAtMs }
-                        .take(config.batchLimit)
-                }
-                if (items.isEmpty()) return@runCatching Result.success()
+                    if (items.isEmpty()) return@runCatching Result.success()
 
-                BackupSessionBus.pendingRequest = BackupJobRequest(
-                    smbConfig = config.toSmbConfig(),
-                    mode = "copy",
-                    deviceFolder = config.deviceFolder,
-                    items = items.map { it.toPayload() },
-                    destinationType = config.destinationType,
-                    s3Config = if (config.destinationType == "s3") config.toS3Config() else null,
-                    trigger = if (isGallery) "gallery_sync" else "scheduled",
-                    maxRunMinutes = config.maxRunMinutes,
-                    retention = config.retention,
-                )
-                ContextCompat.startForegroundService(
-                    applicationContext,
-                    android.content.Intent(
+                    BackupSessionBus.pendingRequest = BackupJobRequest(
+                        smbConfig = config.toSmbConfig(),
+                        mode = "copy",
+                        deviceFolder = config.deviceFolder,
+                        items = items.map { it.toPayload() },
+                        destinationType = config.destinationType,
+                        s3Config = if (config.destinationType == "s3") config.toS3Config() else null,
+                        trigger = if (isGallery) "gallery_sync" else "scheduled",
+                        maxRunMinutes = maxRunMinutes,
+                        retention = config.retention,
+                        claimedSlot = true,
+                    )
+                    ContextCompat.startForegroundService(
                         applicationContext,
-                        BackupForegroundService::class.java,
-                    ).apply { action = BackupForegroundService.ACTION_START },
-                )
-                awaitRunOutcome(config.maxRunMinutes)
-                Result.success()
-            }.getOrElse {
-                ScheduleNotifications.notifyRetry(applicationContext)
-                Result.retry()
+                        android.content.Intent(
+                            applicationContext,
+                            BackupForegroundService::class.java,
+                        ).apply { action = BackupForegroundService.ACTION_START },
+                    )
+                    handedOff = true
+                    awaitRunOutcome(maxRunMinutes)
+                    Result.success()
+                }.getOrElse {
+                    ScheduleNotifications.notifyRetry(applicationContext)
+                    Result.retry()
+                }
+            } finally {
+                if (!handedOff) {
+                    BackupSessionBus.pendingRequest = null
+                    BackupSessionBus.releaseRun()
+                }
             }
         } finally {
             rescheduleNext()
