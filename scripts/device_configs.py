@@ -141,6 +141,7 @@ def _root_folder(
     kind: str = "folder",
     snapshot: bool = True,
     include_hidden: bool = True,
+    id: str = "",
 ) -> dict[str, object]:
     """A root-only source (e.g. /data/adb service data) staged through `su` at backup."""
     entry: dict[str, object] = {
@@ -153,6 +154,8 @@ def _root_folder(
         "include_hidden": include_hidden,
         "enabled": True,
     }
+    if id:
+        entry["id"] = id
     if not snapshot:
         entry["snapshot"] = False
     if subtitle:
@@ -198,6 +201,7 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
         "Maildir",
         snapshot=False,
         include_hidden=False,
+        id="custom.maildir",
     ),
     # Configs & state are timestamped snapshots like the other services (last 5 kept).
     _root_folder(
@@ -250,6 +254,12 @@ def _selections_for(exporters: list[dict[str, object]]) -> dict[str, dict[str, o
     if root_paths:
         # Reference the whole "services" group: it keeps following the tree.
         selections["services"] = {"name": "Services", "groups": ["services"]}
+    incremental = [
+        str(e["id"]) for e in exporters if e.get("snapshot") is False and e.get("id")
+    ]
+    if incremental:
+        # Only the stable-mirror sources: re-runs upload just the new files.
+        selections["incremental"] = {"name": "Incremental", "sources": incremental}
     return selections
 
 
@@ -266,14 +276,14 @@ def _schedule_jobs(selections: dict[str, dict[str, object]]) -> list[dict[str, o
         },
         {"id": "weekly", "days": [7], "hour": 3, "minute": 15, "selection": "everything"},
     ]
-    if "services" in selections:
+    if "incremental" in selections:
         jobs.append(
             {
-                "id": "services",
+                "id": "incremental",
                 "days": [1, 2, 3, 4, 5, 6, 7],
                 "hour": 4,
                 "minute": 15,
-                "selection": "services",
+                "selection": "incremental",
             }
         )
     return jobs

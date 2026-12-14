@@ -264,6 +264,13 @@ class DeviceConfigsTest(unittest.TestCase):
         maildir = next(e for e in root_exporters if str(e["path"]).endswith("Maildir"))
         self.assertIs(maildir.get("snapshot"), False)
         self.assertIs(maildir.get("include_hidden"), False)
+        # The incremental window backs up only the stable-mirror sources.
+        self.assertEqual(maildir.get("id"), "custom.maildir")
+        selections = config["selections"]  # type: ignore[index]
+        self.assertEqual(selections["incremental"]["sources"], ["custom.maildir"])
+        jobs = config["schedule"]["jobs"]  # type: ignore[index]
+        incremental_job = next(j for j in jobs if j["id"] == "incremental")
+        self.assertEqual(incremental_job["selection"], "incremental")
         # Mail configs & state keep the timestamped snapshot layout (pruned to the last 5).
         for suffix in ("mailbackup/state", "mailbackup/accounts.json", "mailbackup/.mbsyncrc"):
             entry = next(e for e in root_exporters if str(e["path"]).endswith(suffix))
