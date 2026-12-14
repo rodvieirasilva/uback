@@ -175,6 +175,7 @@ MOTOG8_GROUPS: dict[str, dict[str, str]] = {
     "services_glance": {"name": "Glance", "parent": "services"},
     "services_boot": {"name": "Boot & modules", "parent": "services"},
     "services_mail": {"name": "Mail backup", "parent": "services"},
+    "services_telegram_mcp": {"name": "Telegram MCP", "parent": "services"},
 }
 
 MOTOG8_FOLDERS: list[dict[str, object]] = [
@@ -222,6 +223,22 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
         "/data/adb/mailbackup/.mbsyncrc",
         "services/mailbackup",
         "mbsync config",
+        kind="file",
+    ),
+    # telegram-mcp runs from root-only /data/adb: keep its secrets and runner
+    # (the git checkout and .venv are rebuildable).
+    _root_folder(
+        "services_telegram_mcp",
+        "/data/adb/telegram-mcp/.env",
+        "services/telegram-mcp",
+        "Env & secrets",
+        kind="file",
+    ),
+    _root_folder(
+        "services_telegram_mcp",
+        "/data/adb/telegram-mcp/run.sh",
+        "services/telegram-mcp",
+        "Run script",
         kind="file",
     ),
 ]
