@@ -193,7 +193,7 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     # Maildir: stable mirror (incremental) and no dot-files (.mbsyncstate is not mail).
     _root_folder(
         "services_mail",
-        "/data/data/com.termux/files/home/mailbackup/Maildir",
+        "/data/adb/mailbackup/Maildir",
         "services/mailbackup/Maildir",
         "Maildir",
         snapshot=False,
@@ -201,7 +201,7 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     ),
     _root_folder(
         "services_mail",
-        "/data/data/com.termux/files/home/mailbackup/accounts.json",
+        "/data/adb/mailbackup/accounts.json",
         "services/mailbackup",
         "Accounts",
         kind="file",
