@@ -148,7 +148,7 @@ transfer). The automation UI hides Crop by default and explains the requirement.
 
 ## UI
 
-New `AUTOMATION` section in `mobile/lib/ui/settings_screen.dart`
+New `AUTOMATION` section in `android/lib/ui/settings_screen.dart`
 (`_buildAutomationSection`), rendered in both panes:
 
 * Enable scheduled backups (toggle)
@@ -159,7 +159,7 @@ New `AUTOMATION` section in `mobile/lib/ui/settings_screen.dart`
 * Battery floor slider (10–50 %)
 * Status line from `state.json` / last worker result + **Run now**
 
-New keys in `mobile/lib/core/testing/test_keys.dart`:
+New keys in `android/lib/core/testing/test_keys.dart`:
 `automationSectionId`, `scheduleEnableId`, `scheduleIntervalId`, `scheduleWifiOnlyId`,
 `scheduleChargingOnlyId`, `scheduleGallerySyncId`, `scheduleHomeSsidId`,
 `scheduleBatteryFloorId`, `schedulePresetSummaryId`, `scheduleRunNowId`,
@@ -190,7 +190,7 @@ Saving settings calls `scheduleSaveConfig` and (re)enqueues unique periodic work
 
 | Layer | What | How |
 | --- | --- | --- |
-| Dart unit | schedule model, repository round-trip, preset resolution | `InMemoryKeyValueStore`, `mobile/test/schedule_settings_test.dart` |
+| Dart unit | schedule model, repository round-trip, preset resolution | `InMemoryKeyValueStore`, `android/test/schedule_settings_test.dart` |
 | Dart widget | Automation section: toggles, testIds, sealed save called | fake `NativeBackupBridge`, `settings_automation_test.dart` |
 | Kotlin JVM | pure decision logic `ScheduleDecision` (wifi, probe, battery, charging, running) | plain JUnit, no Android deps |
 | Kotlin probe | TCP reachability | local `ServerSocket(0)` |
@@ -198,7 +198,7 @@ Saving settings calls `scheduleSaveConfig` and (re)enqueues unique periodic work
 | E2E | full scheduled run | `scripts/e2e_emulator.sh` + `integration_test/app_e2e_test.dart` |
 
 Deterministic triggering in E2E: add a debug-only `ScheduleDebugReceiver`
-(`mobile/android/app/src/debug/AndroidManifest.xml`) that enqueues a `OneTimeWorkRequest`,
+(`android/android/app/src/debug/AndroidManifest.xml`) that enqueues a `OneTimeWorkRequest`,
 then `adb shell am broadcast -a uback.rodvieirasilva.github.io.RUN_SCHEDULE --es trigger
 e2e`. Alternatives: tap `AppTestKeys.scheduleRunNow` in the integration test (same code
 path) or use `WorkManagerTestInitHelper`. Inspect with `adb shell dumpsys jobscheduler |
@@ -214,7 +214,7 @@ real home network.
 
 | Phase | Scope | Files |
 | --- | --- | --- |
-| 0 | Add WorkManager dependency | `mobile/android/app/build.gradle.kts` |
+| 0 | Add WorkManager dependency | `android/android/app/build.gradle.kts` |
 | 1 | Sealed config store + crypto | new `ScheduleConfigStore.kt`, `ScheduleConfig.kt`; instrumented test |
 | 2 | MethodChannel API | `MainActivity.kt`, `native_bridge.dart`, `app_config.dart`, Dart model tests |
 | 3 | Worker + gates + "Run now" | new `BackupSchedulerWorker.kt`, `NetworkGate.kt`, `HomeNetworkProbe.kt`, `BatteryGate.kt`, `ScheduleDecision.kt`; `MainActivity.kt` |
@@ -230,17 +230,17 @@ Every phase ends with `mise run analyze`, `mise run coverage`, and (from phase 3
 
 Phases 0-6 are implemented:
 
-* **Dart**: `ScheduleSettings` (`mobile/lib/core/config/schedule_settings.dart`), persistence in
+* **Dart**: `ScheduleSettings` (`android/lib/core/config/schedule_settings.dart`), persistence in
   `AppSettingsRepository`, `ScheduleBridge` on `uback/native`, gallery presets in
-  `mobile/lib/core/backup/media_source.dart`, and the Automation section
-  (`mobile/lib/ui/widgets/automation_section.dart`, test IDs in `test_keys.dart`).
+  `android/lib/core/backup/media_source.dart`, and the Automation section
+  (`android/lib/ui/widgets/automation_section.dart`, test IDs in `test_keys.dart`).
 * **Kotlin**: `ScheduleConfig`, `ScheduleConfigStore` (AES-256-GCM via AndroidKeyStore),
   `ScheduleDecision` (pure), `NetworkGate`, `HomeNetworkProbe`, `BatteryGate`,
   `BackupSchedulerWorker`, `ScheduleWork` and the debug-only `ScheduleDebugReceiver`.
 * **Observability**: `ExecutionSummary.trigger` (`manual` / `scheduled` / `gallery_sync`) and a
   `partial` status when the per-run soft deadline stops a batch (the checkpoint resumes next run).
-* **Tests**: `mobile/test/schedule_settings_test.dart`, `mobile/test/settings_automation_test.dart`,
-  `mobile/android/app/src/test/.../Schedule*Test.kt`, `HomeNetworkProbeTest.kt`, and the
+* **Tests**: `android/test/schedule_settings_test.dart`, `android/test/settings_automation_test.dart`,
+  `android/android/app/src/test/.../Schedule*Test.kt`, `HomeNetworkProbeTest.kt`, and the
   Keystore instrumented test `androidTest/.../ScheduleConfigStoreTest.kt`.
   `mise run test-scripts` also covers the config tree generator.
 

@@ -30,8 +30,8 @@ def main() -> int:
     parser.add_argument(
         "lcov_path",
         nargs="?",
-        default="mobile/coverage/lcov.info",
-        help="Path to lcov.info (default: mobile/coverage/lcov.info)",
+        default="android/coverage/lcov.info",
+        help="Path to lcov.info (default: android/coverage/lcov.info)",
     )
     parser.add_argument(
         "--min",

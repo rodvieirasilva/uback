@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audit Dart/Flutter and Android Gradle dependencies against OSV.
 
-Reads `mobile/pubspec.lock` (Pub) and `mobile/android/gradle/libs.versions.toml`
+Reads `android/pubspec.lock` (Pub) and `android/android/gradle/libs.versions.toml`
 (Maven), queries https://api.osv.dev/v1/querybatch, and exits non-zero when any
 known vulnerability affects an installed version.
 
@@ -89,8 +89,8 @@ def query_batch(queries: list[dict]) -> list[list[str]]:
 def main(argv: list[str]) -> int:
     offline = "--offline" in argv
     repo_root = Path(__file__).resolve().parent.parent
-    pub = parse_pubspec_lock(repo_root / "mobile" / "pubspec.lock")
-    maven = parse_version_catalog(repo_root / "mobile" / "android" / "gradle" / "libs.versions.toml")
+    pub = parse_pubspec_lock(repo_root / "android" / "pubspec.lock")
+    maven = parse_version_catalog(repo_root / "android" / "android" / "gradle" / "libs.versions.toml")
 
     entries: list[tuple[str, str, str]] = []
     entries += [("Pub", name, version) for name, version in pub]
