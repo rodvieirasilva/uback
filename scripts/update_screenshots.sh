@@ -5,7 +5,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AVD_NAME="${UBACK_AVD_NAME:-uback_test_avd}"
 PKG="uback.rodvieirasilva.github.io"
 OUT_DIR="$REPO_ROOT/docs/screenshots"
-APK_PATH="$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-debug.apk"
+APK_PATH="$REPO_ROOT/android/build/app/outputs/flutter-apk/app-debug.apk"
 
 STARTED_EMULATOR=0
 EMU_PID=""
@@ -28,7 +28,7 @@ GIT_SHA="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, 
 # Build APK BEFORE starting emulator so Gradle CPU load doesn't trigger System UI ANR.
 if [[ "${SKIP_BUILD:-0}" != "1" || ! -f "$APK_PATH" ]]; then
   echo "==> Building screenshot APK (v$APP_VERSION • $BUILD_DATE • $GIT_SHA) with clean demo SMB defaults..."
-  cd "$REPO_ROOT/mobile"
+  cd "$REPO_ROOT/android"
   flutter build apk --debug --target-platform=android-x64 \
     --dart-define=UBACK_SMB_HOST=192.168.1.100 \
     --dart-define=UBACK_SMB_PORT=445 \

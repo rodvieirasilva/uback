@@ -24,11 +24,11 @@ This repository follows clean, modular, SOLID engineering practices.
    - Never commit `config.toml`, `dart_defines.json`, `dist-local/`, or any NAS/WhatsApp credentials.
    - Store runtime secrets (SMB credentials and optional 64-digit WhatsApp backup key) only in Android secure storage (`FlutterSecureStorage`) and update `config.example.toml` and `scripts/parse_config.py` whenever compile-time config keys change.
 5. **UI Testability (`testIds`)**:
-   - Every interactive widget and status counter must expose a centralized key from `mobile/lib/core/testing/test_keys.dart` wrapped with `withTestId(...)` (`Semantics(identifier: ...)` + `ValueKey`).
+   - Every interactive widget and status counter must expose a centralized key from `android/lib/core/testing/test_keys.dart` wrapped with `withTestId(...)` (`Semantics(identifier: ...)` + `ValueKey`).
 6. **Tooling, Verification & Releases**:
    - Use `mise` (`mise.toml`) for all tool versions and tasks; keep Java, Flutter, Dart, and Maven dependencies up to date.
-   - Support both Light and Dark Material 3 themes following `ThemeMode.system` (`mobile/lib/ui/theme/app_theme.dart`) and hinge-aware two-pane adaptive layouts for landscape & foldable dual-screen devices (`mobile/lib/ui/widgets/adaptive_layout.dart`).
-   - Follow [docs/RELEASE.md](docs/RELEASE.md) when cutting a release (bump `mobile/pubspec.yaml`, run `mise run release-check`, refresh prints via `mise run screenshots`).
+   - Support both Light and Dark Material 3 themes following `ThemeMode.system` (`android/lib/ui/theme/app_theme.dart`) and hinge-aware two-pane adaptive layouts for landscape & foldable dual-screen devices (`android/lib/ui/widgets/adaptive_layout.dart`).
+   - Follow [docs/RELEASE.md](docs/RELEASE.md) when cutting a release (bump `android/pubspec.yaml`, run `mise run release-check`, refresh prints via `mise run screenshots`).
    - Before committing or finishing a change, run in order:
      - `mise run analyze` (zero issues)
      - `mise run coverage` (all unit & widget tests passing with >= 80% line coverage)

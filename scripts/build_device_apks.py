@@ -59,6 +59,17 @@ def discover_phone_configs(repo_root: Path) -> dict[str, Path]:
     return found
 
 
+def discover_phone_dirs(configs_root: Path) -> dict[str, Path]:
+    """Phone profile directories under `configs/` (base is shared, not a phone)."""
+    if not configs_root.is_dir():
+        return {}
+    return {
+        path.name: path
+        for path in sorted(configs_root.iterdir())
+        if path.is_dir() and path.name != "base"
+    }
+
+
 def detect_adb_device(explicit_serial: str | None) -> str | None:
     if explicit_serial:
         return explicit_serial
@@ -88,11 +99,10 @@ def verify_apk(apk_path: Path) -> None:
 
 def resolve_whatsapp_key(
     phone: str,
-    config_path: Path,
+    data: dict[str, object],
     key_envs: dict[str, str],
 ) -> tuple[str | None, str]:
     """Returns (key, env name) or (None, '') when the phone has no configured key."""
-    data = parse_config.load_config(config_path)
     device = data.get("device", {})
     device = device if isinstance(device, dict) else {}
     explicit_env = str(device.get("whatsapp_key_env", "")).strip()
@@ -134,10 +144,14 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_root = SCRIPT_DIR.parent
-    configs = discover_phone_configs(repo_root)
+    configs_root = repo_root / "configs"
+    phone_dirs = discover_phone_dirs(configs_root)
+    # The layered `configs/` layout wins when present; the single-file layout
+    # (config.<phone>.local.toml) keeps working for existing checkouts.
+    configs: dict[str, Path] = phone_dirs or discover_phone_configs(repo_root)
     if not configs:
         print(
-            "No config.<phone>.local.toml found. Run `mise run config-phones` first.",
+            "No phone profiles found. Run `mise run config-phones` first.",
             file=sys.stderr,
         )
         return 1
@@ -157,7 +171,7 @@ def main() -> int:
     dist_dir.mkdir(parents=True, exist_ok=True)
     apk_src = (
         repo_root
-        / "mobile"
+        / "android"
         / "build"
         / "app"
         / "outputs"
@@ -172,9 +186,16 @@ def main() -> int:
     built_apks: list[Path] = []
     try:
         for phone in selected:
+            layered = phone in phone_dirs
             config_path = configs[phone]
-            wa_key, key_env_name = resolve_whatsapp_key(phone, config_path, key_envs)
-            print(f"==> Building v{version} release APK for '{phone}' from {config_path.name}...")
+            data = parse_config.load_config(
+                Path() if layered else config_path,
+                phone,
+                configs_dir=configs_root if layered else None,
+            )
+            wa_key, key_env_name = resolve_whatsapp_key(phone, data, key_envs)
+            source_label = f"{configs_root.name}/{phone}/" if layered else config_path.name
+            print(f"==> Building v{version} release APK for '{phone}' from {source_label}...")
             if wa_key:
                 print(f"    WhatsApp delta key: from {key_env_name}")
             else:
@@ -193,14 +214,17 @@ def main() -> int:
                 [
                     sys.executable,
                     str(SCRIPT_DIR / "parse_config.py"),
-                    "--config",
-                    str(config_path),
+                    *(
+                        ["--configs", str(configs_root), "--profile", phone]
+                        if layered
+                        else ["--config", str(config_path)]
+                    ),
                 ],
                 cwd=repo_root,
                 env=env,
                 check=True,
             )
-            defines_path = repo_root / "mobile" / "dart_defines.json"
+            defines_path = repo_root / "android" / "dart_defines.json"
             defines = (
                 json.loads(defines_path.read_text(encoding="utf-8"))
                 if defines_path.exists()
@@ -221,7 +245,7 @@ def main() -> int:
                     "--target-platform=android-arm64",
                     "--dart-define-from-file=dart_defines.json",
                 ],
-                cwd=repo_root / "mobile",
+                cwd=repo_root / "android",
                 env=env,
                 check=True,
             )

@@ -176,6 +176,8 @@ MOTOG8_GROUPS: dict[str, dict[str, str]] = {
     "services_boot": {"name": "Boot & modules", "parent": "services"},
     "services_mail": {"name": "Mail backup", "parent": "services"},
     "services_telegram_mcp": {"name": "Telegram MCP", "parent": "services"},
+    "services_dagu": {"name": "Dagu", "parent": "services"},
+    "services_process_compose": {"name": "Process Compose", "parent": "services"},
 }
 
 MOTOG8_FOLDERS: list[dict[str, object]] = [
@@ -194,6 +196,7 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     _root_folder("services_glance", "/data/adb/glance", "services/glance", "Glance data"),
     _root_folder("services_boot", "/data/adb/service.d", "services/service-d", "Magisk boot scripts"),
     _root_folder("services_boot", "/data/adb/modules", "services/modules", "Installed modules"),
+    _root_folder("services_boot", "/data/adb/battery-guard.sh", "services/battery-guard", "Battery guard script", kind="file"),
     # Maildir: stable mirror (incremental) and no dot-files (.mbsyncstate is not mail).
     _root_folder(
         "services_mail",
@@ -239,6 +242,48 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
         "/data/adb/telegram-mcp/run.sh",
         "services/telegram-mcp",
         "Run script",
+        kind="file",
+    ),
+    # Dagu & Go supervisord: back up configs, DAGs, and run history (binaries
+    # and rotated logs are rebuildable).
+    _root_folder(
+        "services_dagu",
+        "/data/adb/dagu/config.yaml",
+        "services/dagu",
+        "Config",
+        kind="file",
+    ),
+    _root_folder(
+        "services_dagu",
+        "/data/adb/dagu/base.yaml",
+        "services/dagu",
+        "Base config",
+        kind="file",
+    ),
+    _root_folder(
+        "services_dagu",
+        "/data/adb/dagu/dags",
+        "services/dagu/dags",
+        "DAG definitions",
+    ),
+    _root_folder(
+        "services_dagu",
+        "/data/adb/dagu/data",
+        "services/dagu/data",
+        "Run history & state",
+    ),
+    _root_folder(
+        "services_process_compose",
+        "/data/adb/process-compose/process-compose.yaml",
+        "services/process-compose",
+        "Config",
+        kind="file",
+    ),
+    _root_folder(
+        "services_process_compose",
+        "/data/adb/process-compose/pc-tui-launcher.py",
+        "services/process-compose",
+        "TUI launcher",
         kind="file",
     ),
 ]
@@ -477,10 +522,123 @@ def _base_destinations(base: dict[str, object]) -> list[dict[str, object]]:
     ]
 
 
+# Layered layout (configs/base + configs/<phone>) consumed by
+# `parse_config.py --configs configs --profile <phone>`.
+SECTION_FILES: list[tuple[str, tuple[str, ...]]] = [
+    ("00-device", ("device",)),
+    ("10-destination", ("destination", "smb", "s3", "destinations")),
+    ("20-services", ("whatsapp", "telegram", "rclone", "rootservice")),
+    ("30-schedule", ("schedule",)),
+    ("40-selections", ("selections",)),
+    ("50-sources", ("sources",)),
+]
+MISC_FILE = "90-misc"
+
+
+def split_sections(data: dict[str, object]) -> dict[str, dict[str, object]]:
+    """Splits a config into one file per concern, dropping `[profiles]`."""
+    out: dict[str, dict[str, object]] = {}
+    assigned: set[str] = set()
+    for filename, keys in SECTION_FILES:
+        section = {key: data[key] for key in keys if key in data}
+        assigned.update(section)
+        if section:
+            out[filename] = section
+    misc = {key: value for key, value in data.items() if key not in assigned and key != "profiles"}
+    if misc:
+        out[MISC_FILE] = misc
+    return out
+
+
+def config_diff(base: object, override: object) -> object:
+    """Only what [override] changes relative to [base] (recursive for tables).
+
+    Lists are replaced as a whole, matching `parse_config.deep_merge`.
+    """
+    if not isinstance(base, dict) or not isinstance(override, dict):
+        return override
+    diff: dict[str, object] = {}
+    for key, value in override.items():
+        sub = config_diff(base.get(key), value)
+        if isinstance(sub, dict) and not sub:
+            continue
+        if not isinstance(sub, dict) and sub == base.get(key):
+            continue
+        diff[key] = sub
+    return diff
+
+
+LEGACY_DESTINATION_KEYS = ("destination", "smb", "s3")
+
+
+def shared_base(
+    base: dict[str, object],
+    phone_config: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """The base layer: drops `[profiles]` and legacy destination sections
+    superseded by `[[destinations]]` (in the base or the phone config)."""
+    shared = dict(base)
+    has_destinations = any(
+        isinstance(cfg.get("destinations"), list) and cfg.get("destinations")
+        for cfg in (shared, phone_config)
+        if isinstance(cfg, dict)
+    )
+    if has_destinations:
+        for key in LEGACY_DESTINATION_KEYS:
+            shared.pop(key, None)
+    shared.pop("profiles", None)
+    return shared
+
+
+def write_config_tree(
+    root: Path,
+    base: dict[str, object],
+    phone: str,
+    config: dict[str, object],
+) -> list[Path]:
+    """Writes configs/base/* (shared) and configs/<phone>/* (only differences)."""
+    written: list[Path] = []
+    root.mkdir(parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
+    shared = shared_base(base, config)
+    layers = [
+        (root / "base", shared, "# shared base config"),
+        (root / phone, config_diff(shared, config), f"# overrides for {phone} (merged over base)"),
+    ]
+    for target_dir, data, label in layers:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(target_dir, 0o700)
+        for filename, section in split_sections(data).items():  # type: ignore[arg-type]
+            out_path = target_dir / f"{filename}.toml"
+            header = (
+                f"{label}\n"
+                f"# {filename}: {', '.join(section)}\n"
+                "# Auto-generated by scripts/device_configs.py (gitignored, 0600).\n"
+                "# NEVER commit this file.\n\n"
+            )
+            out_path.write_text(header + dump_toml(section) + "\n", encoding="utf-8")
+            os.chmod(out_path, 0o600)
+            written.append(out_path)
+    return written
+
+
 def main(argv: list[str]) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Generate gitignored per-phone build profiles.")
+    parser.add_argument("phones", nargs="*", help="Phone profile names (default: all)")
+    parser.add_argument(
+        "--layout",
+        choices=["file", "dir"],
+        default="file",
+        help="file: one config.<phone>.local.toml; dir: configs/base + configs/<phone>/*.toml",
+    )
+    parser.add_argument("--configs-root", default="configs", help="Root for --layout dir")
+    args = parser.parse_args(argv)
+
     repo_root = SCRIPT_DIR.parent
     base = parse_config.load_config(repo_root / "config.toml")
-    selected = [p.lower() for p in argv] or list(PHONES)
+    selected = [p.lower() for p in args.phones] or list(PHONES)
     unknown = [p for p in selected if p not in PHONES]
     if unknown:
         print(f"Unknown phone(s): {', '.join(unknown)}. Known: {', '.join(PHONES)}", file=sys.stderr)
@@ -488,6 +646,15 @@ def main(argv: list[str]) -> int:
 
     for phone in selected:
         config = build_phone_config(phone, PHONES[phone], base)  # type: ignore[arg-type]
+        device_folder = str(config["device"]["folder"])  # type: ignore[index]
+        telegram = config["telegram"]["enabled"]  # type: ignore[index]
+        if args.layout == "dir":
+            written = write_config_tree(repo_root / args.configs_root, base, phone, config)
+            print(
+                f"Wrote {len(written)} config file(s) for {phone} under "
+                f"{args.configs_root}/ (device folder: {device_folder}, telegram: {telegram})"
+            )
+            continue
         header = (
             f"# UBack build profile: {phone}\n"
             "# Auto-generated by scripts/device_configs.py (gitignored, 0600).\n"
@@ -496,8 +663,7 @@ def main(argv: list[str]) -> int:
         out_path = repo_root / f"config.{phone}.local.toml"
         out_path.write_text(header + dump_toml(config) + "\n", encoding="utf-8")
         os.chmod(out_path, 0o600)
-        device_folder = str(config["device"]["folder"])  # type: ignore[index]
-        print(f"Wrote {out_path.name} (device folder: {device_folder}, telegram: {config['telegram']['enabled']})")  # type: ignore[index]
+        print(f"Wrote {out_path.name} (device folder: {device_folder}, telegram: {telegram})")
     return 0
 
 

@@ -20,7 +20,7 @@ EMU_PID=""
 SMB_PID=""
 PROXY_PID=""
 EMU_SERIAL=""
-TMP_DIR="$(mktemp -d /tmp/uback-e2e-XXXXXX)"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/uback-e2e-XXXXXX")"
 SMB_ROOT="$TMP_DIR/smb_share"
 SEED_DIR="$TMP_DIR/seed"
 S3_ROOT="$TMP_DIR/s3_root"
@@ -113,7 +113,13 @@ start_smb_server() {
   S3_PID=$!
 
   echo "==> Starting local SMB2 server on 0.0.0.0:$BACKEND_SMB_PORT..."
-  PYTHONUNBUFFERED=1 uvx --from impacket smbserver.py -smb2support -debug -ip 0.0.0.0 -port "$BACKEND_SMB_PORT" \
+  # Prefer the uv cache: PyPI may be unreachable on a locked-down box, and the
+  # cached impacket is what earlier runs used anyway.
+  local -a smb_cmd=(uvx --from impacket smbserver.py)
+  if uvx --offline --from impacket smbserver.py --help >/dev/null 2>&1; then
+    smb_cmd=(uvx --offline --from impacket smbserver.py)
+  fi
+  PYTHONUNBUFFERED=1 "${smb_cmd[@]}" -smb2support -debug -ip 0.0.0.0 -port "$BACKEND_SMB_PORT" \
     -username "$SMB_USER" -password "$SMB_PASS" "$SMB_SHARE" "$SMB_ROOT" \
     >"$TMP_DIR/smbserver.log" 2>&1 &
   SMB_PID=$!
@@ -328,11 +334,37 @@ DART_DEFINES=(
   "--dart-define=UBACK_GIT_SHA=$GIT_SHA"
 )
 
-cd "$REPO_ROOT/mobile"
+cd "$REPO_ROOT/android"
 flutter build apk --debug --target-platform=android-x64 "${DART_DEFINES[@]}"
-adb -s "$EMU_SERIAL" install -r "$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-debug.apk"
-adb -s "$EMU_SERIAL" shell pm clear "$PKG" >/dev/null 2>&1 || true
-grant_permissions
+APK_PATH="$REPO_ROOT/android/build/app/outputs/flutter-apk/app-debug.apk"
+adb -s "$EMU_SERIAL" install -r "$APK_PATH"
+
+# `flutter test` uninstalls the app when it finishes, so every reset must
+# reinstall first: otherwise `pm clear` and the permission grants silently no-op
+# and the next test launches without media access.
+reset_app_state() {
+  adb -s "$EMU_SERIAL" install -r "$APK_PATH" >/dev/null 2>&1 || true
+  adb -s "$EMU_SERIAL" shell pm clear "$PKG" >/dev/null 2>&1 || true
+  grant_permissions
+}
+
+reset_app_state
+
+# Focused, non-destructive source-catalog E2E first (classification, toggles,
+# custom-folder lifecycle), then a clean state for the full backup E2E.
+# UBACK_E2E_FOCUSED=0 skips it (useful when iterating on the full run).
+if [[ "${UBACK_E2E_FOCUSED:-1}" == "1" ]]; then
+  flutter test integration_test/source_tree_e2e_test.dart -d "$EMU_SERIAL" "${DART_DEFINES[@]}"
+  reset_app_state
+fi
+
+# UBACK_E2E_SETUP_ONLY=1 stops here with the emulator, seeds and app ready,
+# so a single test file can be re-run without booting/seeding again.
+if [[ "${UBACK_E2E_SETUP_ONLY:-0}" == "1" ]]; then
+  echo "==> Setup only: emulator $EMU_SERIAL is ready; keeping it running."
+  KEEP_EMULATOR=1
+  exit 0
+fi
 
 flutter test integration_test/app_e2e_test.dart -d "$EMU_SERIAL" "${DART_DEFINES[@]}"
 

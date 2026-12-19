@@ -12,12 +12,16 @@ _.path = [
 ]
 
 [tasks.config]
-description = "Generate mobile/dart_defines.json from local config.toml"
+description = "Generate android/dart_defines.json from local config.toml"
 run = "python3 scripts/parse_config.py"
 
 [tasks.config-phones]
 description = "Generate gitignored per-phone profiles (config.<phone>.local.toml, 0600)"
 run = "python3 scripts/device_configs.py"
+
+[tasks.config-phones-layered]
+description = "Generate layered gitignored configs/ (base + per-phone overrides, 0600)"
+run = "python3 scripts/device_configs.py --layout dir"
 
 [tasks.build-phone]
 description = "Build per-phone release APK(s); pass phone names, e.g. `mise run build-phone rodrigos23fe`"
@@ -41,17 +45,17 @@ run = "python3 scripts/audit_dependencies.py"
 
 [tasks.analyze]
 description = "Run Flutter static analysis"
-dir = "mobile"
+dir = "android"
 run = "flutter analyze"
 
 [tasks.test]
 description = "Run Flutter unit and widget tests"
-dir = "mobile"
+dir = "android"
 run = "flutter test"
 
 [tasks.coverage]
 description = "Run Flutter unit/widget tests with coverage and enforce >= 80% line coverage"
-run = "cd mobile && flutter test --coverage && cd .. && python3 scripts/check_coverage.py mobile/coverage/lcov.info --min 80"
+run = "cd android && flutter test --coverage && cd .. && python3 scripts/check_coverage.py android/coverage/lcov.info --min 80"
 
 [tasks.setup-avd]
 description = "Ensure the Android test AVD exists"
@@ -84,13 +88,13 @@ depends = ["analyze", "coverage", "test-e2e"]
 [tasks.build-apk]
 description = "Build debug APK with config.toml defaults injected"
 depends = ["config"]
-dir = "mobile"
+dir = "android"
 run = "flutter build apk --debug --dart-define-from-file=dart_defines.json"
 
 [tasks.build-release]
 description = "Build release APK with config.toml defaults injected"
 depends = ["config"]
-dir = "mobile"
+dir = "android"
 run = "flutter build apk --release --dart-define-from-file=dart_defines.json"
 
 [tasks.deploy-device]

@@ -62,8 +62,8 @@ class ParseConfigTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "mobile").mkdir()
-        (self.root / "mobile" / "pubspec.yaml").write_text("name: uback\nversion: 1.4.2+7\n")
+        (self.root / "android").mkdir()
+        (self.root / "android" / "pubspec.yaml").write_text("name: uback\nversion: 1.4.2+7\n")
         self.config_path = self.root / "config.toml"
         self.config_path.write_text(BASE_TOML)
 
@@ -369,26 +369,29 @@ class BuildDeviceApksTest(unittest.TestCase):
         )
 
     def test_resolve_whatsapp_key_prefers_explicit_env_then_folder(self) -> None:
-        config = self.root / "config.phone.local.toml"
-        config.write_text('[device]\nfolder = "phone-folder"\n')
         key_envs = {
             "WHATSAPP_64DIGI_phone-folder": "from-folder",
             "WHATSAPP_64DIGI_phone": "from-phone",
         }
+        config = {"device": {"folder": "phone-folder"}}
         self.assertEqual(
             build_device_apks.resolve_whatsapp_key("phone", config, key_envs),
             ("from-folder", "WHATSAPP_64DIGI_phone-folder"),
         )
 
-        config.write_text('[device]\nfolder = "phone-folder"\nwhatsapp_key_env = "WHATSAPP_64DIGI_phone"\n')
+        config = {
+            "device": {
+                "folder": "phone-folder",
+                "whatsapp_key_env": "WHATSAPP_64DIGI_phone",
+            }
+        }
         self.assertEqual(
             build_device_apks.resolve_whatsapp_key("phone", config, key_envs),
             ("from-phone", "WHATSAPP_64DIGI_phone"),
         )
 
     def test_resolve_whatsapp_key_returns_none_when_no_key_configured(self) -> None:
-        config = self.root / "config.phone.local.toml"
-        config.write_text('[device]\nfolder = "phone-folder"\n')
+        config = {"device": {"folder": "phone-folder"}}
         self.assertEqual(build_device_apks.resolve_whatsapp_key("phone", config, {}), (None, ""))
 
     def test_load_whatsapp_key_envs_reads_credentials_file(self) -> None:
@@ -400,6 +403,254 @@ class BuildDeviceApksTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             found = build_device_apks.load_whatsapp_key_envs(creds)
         self.assertEqual(found, {"WHATSAPP_64DIGI_phone_a": "aaa", "WHATSAPP_64DIGI_phone_b": "bbb"})
+
+
+class ProvidersTest(unittest.TestCase):
+    """[[sources.providers]] normalization (docs/SOURCES.md)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "android").mkdir()
+        (self.root / "android" / "pubspec.yaml").write_text("name: uback\nversion: 1.4.2+7\n")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_defaults_are_derived_from_the_id(self) -> None:
+        self.assertEqual(
+            parse_config.normalize_providers(
+                [{"id": "camera.images", "type": "Media", "paths": [" DCIM/Camera ", ""]}]
+            ),
+            [
+                {
+                    "id": "camera.images",
+                    "type": "media",
+                    "parent": "",
+                    "name": "camera.images",
+                    "paths": ["DCIM/Camera"],
+                    "destination": "camera/images",
+                    "mediaTypes": [],
+                    "include": [],
+                    "includeHidden": False,
+                    "enabledByDefault": False,
+                    "settings": "media",
+                    "export": {"formatter": "", "template": ""},
+                    "variants": [],
+                }
+            ],
+        )
+
+    def test_explicit_fields_and_filters_are_kept(self) -> None:
+        providers = parse_config.normalize_providers(
+            [
+                {
+                    "id": "custom.dji",
+                    "type": "folder",
+                    "parent": "media",
+                    "name": "DJI Drone",
+                    "paths": ["DJI/Media"],
+                    "destination": "custom/dji-drone",
+                    "media_types": ["Image", "VIDEO"],
+                    "include": ["*.mp4"],
+                    "include_hidden": True,
+                    "enabled_by_default": True,
+                    "settings": "folder-work",
+                    "export": {"formatter": "Mirror", "template": "{destination}/{relpath}"},
+                    "variants": [{"name": "rclone", "engine": "RCLONE", "formatter": "template"}],
+                }
+            ]
+        )[0]
+        self.assertEqual(providers["parent"], "media")
+        self.assertEqual(providers["name"], "DJI Drone")
+        self.assertEqual(providers["destination"], "custom/dji-drone")
+        self.assertEqual(providers["mediaTypes"], ["image", "video"])
+        self.assertEqual(providers["include"], ["*.mp4"])
+        self.assertTrue(providers["includeHidden"])
+        self.assertTrue(providers["enabledByDefault"])
+        self.assertEqual(providers["settings"], "folder-work")
+        self.assertEqual(providers["export"], {"formatter": "mirror", "template": "{destination}/{relpath}"})
+        self.assertEqual(providers["variants"][0]["engine"], "rclone")
+
+    def test_duplicate_id_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "duplicate id"):
+            parse_config.normalize_providers(
+                [
+                    {"id": "camera.images", "type": "media", "paths": ["DCIM/Camera"]},
+                    {"id": "camera.images", "type": "media", "paths": ["DCIM/Camera"]},
+                ]
+            )
+
+    def test_missing_id_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "id is required"):
+            parse_config.normalize_providers([{"type": "group"}])
+
+    def test_unknown_type_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "unknown type"):
+            parse_config.normalize_providers([{"id": "x", "type": "magic"}])
+
+    def test_folder_types_require_paths(self) -> None:
+        with self.assertRaisesRegex(ValueError, "paths are required"):
+            parse_config.normalize_providers([{"id": "x", "type": "folder"}])
+        # Groups and providers backed by an app API need no path.
+        self.assertEqual(
+            len(parse_config.normalize_providers([{"id": "g", "type": "group"}])),
+            1,
+        )
+
+    def test_build_defines_emits_normalized_providers(self) -> None:
+        config_path = self.root / "config.toml"
+        config_path.write_text(
+            "[[sources.providers]]\n"
+            'id = "whatsapp.received.images"\n'
+            'type = "folder"\n'
+            'parent = "whatsapp.received"\n'
+            'paths = ["Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"]\n'
+            'media_types = ["image"]\n'
+        )
+        defines = parse_config.build_defines(
+            self.root, parse_config.load_config(config_path)
+        )
+        providers = json.loads(defines["UBACK_SOURCE_TREE"])["providers"]
+        self.assertEqual(providers[0]["id"], "whatsapp.received.images")
+        self.assertEqual(providers[0]["parent"], "whatsapp.received")
+        self.assertEqual(providers[0]["destination"], "whatsapp/received/images")
+        self.assertEqual(providers[0]["mediaTypes"], ["image"])
+
+
+class LayeredConfigTest(unittest.TestCase):
+    """configs/base + configs/<phone> merging (docs/SOURCES.md)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.configs = self.root / "configs"
+        (self.configs / "base").mkdir(parents=True)
+        (self.configs / "phone").mkdir()
+        (self.configs / "base" / "00-device.toml").write_text('[device]\nfolder = "shared"\n')
+        (self.configs / "base" / "10-services.toml").write_text(
+            '[telegram]\nenabled = true\napi_id = "1"\n'
+        )
+        (self.configs / "phone" / "00-device.toml").write_text('[device]\nfolder = "phone"\n')
+        (self.configs / "phone" / "20-telegram.json").write_text(
+            json.dumps({"telegram": {"api_id": "2"}})
+        )
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_merge_config_dir_reads_toml_and_json_in_order(self) -> None:
+        merged = parse_config.merge_config_dir(self.configs / "base")
+        self.assertEqual(merged["device"]["folder"], "shared")
+        self.assertEqual(merged["telegram"]["api_id"], "1")
+
+    def test_merge_config_dir_is_empty_for_missing_dir(self) -> None:
+        self.assertEqual(parse_config.merge_config_dir(self.configs / "missing"), {})
+
+    def test_load_config_merges_base_then_profile(self) -> None:
+        data = parse_config.load_config(Path(), "phone", configs_dir=self.configs)
+        self.assertEqual(data["device"]["folder"], "phone")
+        self.assertEqual(data["telegram"]["api_id"], "2")
+        self.assertTrue(data["telegram"]["enabled"])
+
+    def test_load_config_without_profile_keeps_base(self) -> None:
+        data = parse_config.load_config(Path(), "", configs_dir=self.configs)
+        self.assertEqual(data["device"]["folder"], "shared")
+
+    def test_build_defines_from_layered_dir(self) -> None:
+        repo = self.root
+        (repo / "android").mkdir()
+        (repo / "android" / "pubspec.yaml").write_text("name: uback\nversion: 1.4.2+7\n")
+        defines = parse_config.build_defines(
+            repo,
+            parse_config.load_config(Path(), "phone", configs_dir=self.configs),
+            "phone",
+        )
+        self.assertEqual(defines["UBACK_DEVICE_FOLDER"], "phone")
+        self.assertEqual(defines["UBACK_TELEGRAM_API_ID"], "2")
+
+
+class DeviceConfigLayoutTest(unittest.TestCase):
+    """Splitting a phone config into configs/base + configs/<phone> files."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_split_sections_groups_concerns_and_drops_profiles(self) -> None:
+        sections = device_configs.split_sections(
+            {
+                "device": {"folder": "p"},
+                "destinations": [{"host": "nas"}],
+                "telegram": {"enabled": True},
+                "schedule": {"jobs": []},
+                "selections": {"gallery": {}},
+                "sources": {"providers": []},
+                "backup": {"enabled_sources": []},
+                "profiles": {"p": {}},
+            }
+        )
+        self.assertEqual(set(sections["00-device"]), {"device"})
+        self.assertEqual(set(sections["10-destination"]), {"destinations"})
+        self.assertEqual(set(sections["20-services"]), {"telegram"})
+        self.assertEqual(set(sections["30-schedule"]), {"schedule"})
+        self.assertEqual(set(sections["40-selections"]), {"selections"})
+        self.assertEqual(set(sections["50-sources"]), {"sources"})
+        self.assertEqual(set(sections[device_configs.MISC_FILE]), {"backup"})
+
+    def test_config_diff_keeps_only_changes(self) -> None:
+        base = {"device": {"folder": "a"}, "telegram": {"enabled": True, "api_id": "1"}, "list": [1]}
+        override = {
+            "device": {"folder": "b"},
+            "telegram": {"enabled": True, "api_id": "2"},
+            "list": [1],
+            "new": True,
+        }
+        self.assertEqual(
+            device_configs.config_diff(base, override),
+            {"device": {"folder": "b"}, "telegram": {"api_id": "2"}, "new": True},
+        )
+
+    def test_written_tree_round_trips_through_parse_config(self) -> None:
+        base = {
+            "device": {"folder": "shared"},
+            "smb": {"host": "legacy"},
+            "telegram": {"enabled": True, "api_id": "1"},
+            "sources": {"providers": [{"id": "camera.images", "type": "media"}]},
+        }
+        phone = {
+            "device": {"folder": "phone"},
+            "destinations": [{"type": "smb_nas", "host": "nas", "password": "pw"}],
+            "telegram": {"enabled": False, "api_id": "1"},
+            "sources": {"providers": [{"id": "camera.images", "type": "media"}]},
+            "schedule": {"jobs": [{"id": "daily"}]},
+        }
+        written = device_configs.write_config_tree(self.root / "configs", base, "phone", phone)
+        self.assertTrue(written)
+        for path in written:
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+        merged = parse_config.load_config(Path(), "phone", configs_dir=self.root / "configs")
+        self.assertEqual(merged["device"]["folder"], "phone")
+        self.assertFalse(merged["telegram"]["enabled"])
+        self.assertNotIn("smb", merged)
+        self.assertEqual(merged["schedule"]["jobs"], [{"id": "daily"}])
+        self.assertEqual(merged["sources"]["providers"], [{"id": "camera.images", "type": "media"}])
+
+
+    def test_discover_phone_dirs_ignores_base(self) -> None:
+        root = self.root / "configs"
+        (root / "base").mkdir(parents=True)
+        (root / "phone-a").mkdir()
+        (root / "phone-b").mkdir()
+        self.assertEqual(
+            set(build_device_apks.discover_phone_dirs(root)),
+            {"phone-a", "phone-b"},
+        )
+        self.assertEqual(build_device_apks.discover_phone_dirs(self.root / "missing"), {})
 
 
 if __name__ == "__main__":

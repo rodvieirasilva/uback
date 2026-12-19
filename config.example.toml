@@ -1,5 +1,9 @@
 # Copy this file to config.toml (or config.<phone>.local.toml) and fill in your local
 # backup details. These files are gitignored and will NEVER be committed.
+#
+# Layered alternative: `mise run config-phones-layered` writes configs/base/ plus
+# configs/<phone>/ overrides (also gitignored, 0600), merged in lexical order by
+# `parse_config.py --configs configs --profile <phone>`.
 
 # One or more backup destinations. Every enabled entry runs in order (the first
 # enabled one becomes the primary). Supported types: "smb_nas" (SMB2/SMB3 share)
@@ -155,6 +159,52 @@ sources = ["camera.images", "camera.videos", "camera.raw", "screenshots"]
 # kind = "telegram"
 # name = "Telegram"
 # parts = ["media", "deltas"]
+
+# New provider schema (docs/SOURCES.md). Every node is one provider; `parent`
+# builds the tree at any depth and a `group` provider is visual only. The
+# legacy `[[sources.exporters]]` entries above still work; ids must stay stable.
+#
+# [[sources.providers]]
+# id = "camera"
+# type = "group"
+# name = "Camera"
+#
+# [[sources.providers]]
+# id = "camera.images"
+# type = "media"                  # MediaStore-backed
+# parent = "camera"
+# paths = ["DCIM/Camera"]
+# media_types = ["image"]         # optional filter
+#
+# [[sources.providers]]
+# id = "whatsapp.received.images"
+# type = "folder"                 # filesystem walk (WhatsApp media is a folder)
+# parent = "whatsapp.received"
+# paths = ["Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"]
+# destination = "whatsapp/received/images"
+#
+# [[sources.providers]]
+# id = "whatsapp.databases"
+# type = "whatsappdatabase"       # never deleted; snapshot layout
+# parent = "whatsapp"
+# paths = ["Android/media/com.whatsapp/WhatsApp/Databases"]
+#
+# [[sources.providers]]
+# id = "whatsapp.deltas"
+# type = "whatsappdatabasedelta"   # decrypt + incremental rows + watermarks
+# parent = "whatsapp"
+#
+# [[sources.providers]]
+# id = "services.mihomo"
+# type = "root"                   # inherits folder, reads through su
+# parent = "services"
+# paths = ["/data/adb/mihomo"]
+# [sources.providers.export]
+# formatter = "mirror"            # date | mirror | snapshot | flat | template
+#
+# Settings are global per key: declaring telegram twice shows one API key card.
+# [sources.settings.telegram]
+# api_id = "123"
 
 # Optional per-device profile overrides. Profiles are deep-merged over the base
 # config by `scripts/parse_config.py --profile <name>`:

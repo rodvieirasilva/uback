@@ -3,7 +3,7 @@
 Follow this checklist whenever cutting a new version of UBack Mobile.
 
 ## 1. Bump the Version
-Update `version:` in [mobile/pubspec.yaml](../mobile/pubspec.yaml) using plain Semantic Versioning (no `+N` build suffix — Android's numeric `versionCode` is derived automatically from `major.minor.patch` in `build.gradle.kts`):
+Update `version:` in [android/pubspec.yaml](../android/pubspec.yaml) using plain Semantic Versioning (no `+N` build suffix — Android's numeric `versionCode` is derived automatically from `major.minor.patch` in `build.gradle.kts`):
 ```yaml
 version: 1.2.2
 ```
@@ -34,7 +34,7 @@ Inspect the updated screenshots and verify the new version label appears cleanly
 ```bash
 git status
 # Double-check config.toml and dart_defines.json are NOT staged
-git add mobile/pubspec.yaml docs/screenshots/
+git add android/pubspec.yaml docs/screenshots/
 git commit -m "Release v1.1.0"
 git push origin main
 ```
@@ -46,10 +46,10 @@ mise run deploy-release
 ```
 
 ## 6. Tag & Publish GitHub Release (Automated via Release CI)
-Pushing a matching `vX.Y.Z` tag automatically triggers [.github/workflows/release.yml](../.github/workflows/release.yml), which verifies the tag against `mobile/pubspec.yaml`, runs `analyze` + `test`, builds a clean release APK with zero baked secrets, generates a `.sha256` checksum, and publishes the GitHub Release:
+Pushing a matching `vX.Y.Z` tag automatically triggers [.github/workflows/release.yml](../.github/workflows/release.yml), which verifies the tag against `android/pubspec.yaml`, runs `analyze` + `test`, builds a clean release APK with zero baked secrets, generates a `.sha256` checksum, and publishes the GitHub Release:
 ```bash
 git tag -a v1.1.0 -m "UBack v1.1.0"
 git push origin v1.1.0
 gh run watch
 ```
-> **Security Reminder**: Never commit `config.toml` or `mobile/dart_defines.json`. Release CI explicitly fails if either file exists in the checkout so public release APKs never contain personal NAS credentials.
+> **Security Reminder**: Never commit `config.toml` or `android/dart_defines.json`. Release CI explicitly fails if either file exists in the checkout so public release APKs never contain personal NAS credentials.

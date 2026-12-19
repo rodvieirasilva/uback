@@ -24,7 +24,7 @@ jobs:
           cache: true
 
       - name: Install Flutter dependencies
-        working-directory: mobile
+        working-directory: android
         run: mise exec -- flutter pub get
 
       - name: Static analysis
@@ -60,7 +60,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: uback-release-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          path: android/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
 
   emulator-e2e:

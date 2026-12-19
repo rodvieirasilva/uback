@@ -154,16 +154,37 @@ Every enabled destination runs in order (the first enabled one is the primary). 
 The WhatsApp 64-digit key is **never** written into these files: it is injected at build time from
 `WHATSAPP_64DIGI_<device>` env vars (or `~/.credentials`).
 
+#### Layered config directory (`configs/`, also never committed)
+Instead of one file per phone, the config can be split per concern and merged at build time:
+```bash
+mise run config-phones-layered    # writes configs/base/ + configs/<phone>/ (gitignored, 0600)
+mise run build-phone rodrigos23fe # discovers configs/<phone>/ automatically
+```
+`configs/base/` holds what every phone shares and `configs/<phone>/` only the overrides
+(`00-device.toml`, `10-destination.toml`, `20-services.toml`, `30-schedule.toml`,
+`40-selections.toml`, `50-sources.toml`, `90-misc.toml`). Files are TOML or JSON and are merged
+in lexical order (later wins), so a phone directory only lists what differs from base.
+Merge and consumption are handled by `scripts/parse_config.py --configs configs --profile <phone>`;
+the single-file layout keeps working.
+
 ### 2c. Configurable Media Sources (`[sources]`)
 Almost every backup option is a folder with a path, so `[sources]` can describe the whole tree.
-Exporter kinds: `folder`, `file`, `whatsapp`, `telegram`, and `app` (any app-specific native source).
-Groups are declared once under `[sources.groups.<id>]` (nested through `parent`) and exporters
-reference them by id, so the config is a real tree instead of repeating group names on every leaf.
-Folder exporters can also set `root = true` for root-only paths (staged through `su` at backup
-time, e.g. `/data/adb` service data), `include_hidden = true` for dot-files like `.env`/`.ssh`,
-and `snapshot = false` to mirror a root path at a stable destination (incremental re-runs,
-e.g. a Maildir) instead of one timestamped folder per run.
-Omit `[sources]` to keep the built-in tree. See `config.example.toml` for the full schema.
+Two equivalent schemas are accepted:
+- **Providers (preferred):** `[[sources.providers]]` nodes with `id`, `type`
+  (`group`, `media`, `folder`, `root`, `whatsappdatabase`, `whatsappdatabasedelta`,
+  `telegramdatabase`, `contacts`, `sms`, `calllogs`), `parent` (any depth), `paths`,
+  `destination`, filters (`media_types`, `include`, `include_hidden`) and an optional
+  `[sources.providers.export]` formatter. Settings are global per key
+  (`[sources.settings.telegram]`), so declaring Telegram twice shows one API-key card.
+- **Exporters (legacy):** `folder`, `file`, `whatsapp`, `telegram` and `app` kinds under
+  `[[sources.exporters]]`, referencing groups declared with `[sources.groups.<id>]`.
+
+Folder sources can set `root = true` for root-only paths (staged through `su` at backup time,
+e.g. `/data/adb` service data), `include_hidden = true` for dot-files like `.env`/`.ssh`, and
+`snapshot = false` to mirror at a stable destination (incremental re-runs) instead of one
+timestamped folder per run.
+Omit `[sources]` to keep the built-in tree. See `config.example.toml` for the full schema and
+`docs/SOURCES.md` for the catalog design.
 
 ### 3. Common Tasks
 ```bash
@@ -192,8 +213,10 @@ gallery preset (`gallery`, `gallery + chats`, current selection, or custom).
 ## Project Layout
 - `docs/RELEASE.md` — Version bump, screenshot refresh, and release checklist
 - `docs/SCHEDULING.md` — Scheduled backups & gallery auto-sync design plan
+- `docs/SOURCES.md` — Data-driven source catalog and config design
+- `docs/MIGRATION_TO_KOTLIN.md` — Phased plan to the Android-native Kotlin app
 - `docs/logo.png` & `docs/screenshots/` — App icon and Dark/Light UI screenshots
 - `mise.toml` — Tooling versions (`java`, `flutter`, Android SDK env) and automation tasks
-- `config.example.toml` — Template for gitignored `config.toml` / `config.<phone>.local.toml`
+- `config.example.toml` — Template for gitignored `config.toml` / `config.<phone>.local.toml` / `configs/`
 - `scripts/` — Build, config-injection, icon generation, screenshot capture, ADB deployment, and Emulator E2E scripts
-- `mobile/` — Flutter Android application + native Kotlin `smbj` engine & Foreground Service
+- `android/` — Flutter Android application + native Kotlin `smbj` engine & Foreground Service
