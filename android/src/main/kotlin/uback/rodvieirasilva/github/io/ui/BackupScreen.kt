@@ -14,13 +14,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,7 +30,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,19 +38,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import uback.rodvieirasilva.github.io.backup.BackupLimit
+import uback.rodvieirasilva.github.io.backup.BackupRunner
+import uback.rodvieirasilva.github.io.backup.SourceNode
 import uback.rodvieirasilva.github.io.backup.SourcePresets
 import uback.rodvieirasilva.github.io.formatBytes
 import uback.rodvieirasilva.github.io.formatDuration
-import kotlinx.coroutines.launch
-import uback.rodvieirasilva.github.io.backup.BackupRunner
-import uback.rodvieirasilva.github.io.backup.SourceNode
 import uback.rodvieirasilva.github.io.settings.AppState
 
 /** Two-pane on wide screens (tablets, foldables, landscape), one column otherwise. */
@@ -69,7 +68,10 @@ fun BackupScreen(
     onOpenAllFiles: () -> Unit,
     scope: CoroutineScope,
 ) {
-    var expanded by remember { mutableStateOf(tree.map { it.id }.toSet()) }
+    // Expansion is part of the persisted session state; until the user
+    // customises it, top-level groups start expanded.
+    val defaultExpanded = remember(tree) { tree.map { it.id }.toSet() }
+    val expanded = state.expandedSources ?: defaultExpanded
     LaunchedEffect(Unit) { runner.refreshStats() }
     val allLeaves = remember(tree) { tree.flatMap { it.leafIds }.toSet() }
     // The shipped config may hide sources: never count or toggle invisible ones.
@@ -99,7 +101,11 @@ fun BackupScreen(
             selectedBytes = selectedBytes,
             expanded = expanded,
             onToggleExpand = { id ->
-                expanded = if (id in expanded) expanded - id else expanded + id
+                onStateChange(
+                    state.copy(
+                        expandedSources = if (id in expanded) expanded - id else expanded + id,
+                    ),
+                )
             },
             onRefresh = { scope.launch { runner.refreshStats() } },
             onSelectAll = { onStateChange(state.copy(enabledSources = allLeaves)) },
@@ -123,6 +129,7 @@ fun BackupScreen(
             onPause = { runner.pause() },
             onResume = { runner.resume() },
             onStop = { runner.stop() },
+            onRetry = { scope.launch { runner.retryPending() } },
         )
         ProgressCard(progress)
     }
@@ -191,38 +198,58 @@ private fun SourcesCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(TestKeys.SOURCES_SELECTED),
                 )
-                IconButton(onClick = onRefresh) {
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.testTag(TestKeys.REFRESH_ESTIMATE),
+                ) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Refresh estimate")
                 }
             }
-            for (node in tree) {
-                SourceNodeRow(
-                    node = node,
-                    enabled = state.enabledSources,
-                    stats = stats,
-                    expanded = expanded,
-                    onToggle = { leaves, enable ->
-                        onStateChange(
-                            state.copy(
-                                enabledSources = if (enable) {
-                                    state.enabledSources + leaves
-                                } else {
-                                    state.enabledSources - leaves
-                                },
-                            ),
-                        )
-                    },
-                    onExpand = onToggleExpand,
+            if (tree.isEmpty()) {
+                Text(
+                    "No sources in this configuration.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onApplyPreset(SourcePresets.GALLERY) }) { Text("Gallery") }
-                TextButton(onClick = { onApplyPreset(SourcePresets.GALLERY_CHATS) }) {
-                    Text("Gallery + chats")
-                }
-                TextButton(onClick = onSelectAll) { Text("Everything") }
+            SourceTreeView(
+                tree = tree,
+                enabled = state.enabledSources,
+                stats = stats,
+                expanded = expanded,
+                onToggle = { leaves, enable ->
+                    onStateChange(
+                        state.copy(
+                            enabledSources = if (enable) {
+                                state.enabledSources + leaves
+                            } else {
+                                state.enabledSources - leaves
+                            },
+                        ),
+                    )
+                },
+                onExpand = onToggleExpand,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(
+                    onClick = { onApplyPreset(SourcePresets.GALLERY) },
+                    modifier = Modifier.testTag(TestKeys.PRESET_GALLERY),
+                ) { Text("Gallery") }
+                TextButton(
+                    onClick = { onApplyPreset(SourcePresets.GALLERY_CHATS) },
+                    modifier = Modifier.testTag(TestKeys.PRESET_GALLERY_CHATS),
+                ) { Text("Gallery + chats") }
+                TextButton(
+                    onClick = onSelectAll,
+                    modifier = Modifier.testTag(TestKeys.PRESET_EVERYTHING),
+                ) { Text("Everything") }
             }
         }
     }
@@ -239,21 +266,27 @@ private fun RunCard(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     Card {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("RUN")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 FilterChip(
                     selected = state.mode == "copy",
                     onClick = { onStateChange(state.copy(mode = "copy")) },
                     label = { Text("Copy") },
+                    modifier = Modifier.testTag(TestKeys.MODE_COPY),
                 )
                 FilterChip(
                     selected = state.mode == "crop",
                     onClick = { onStateChange(state.copy(mode = "crop")) },
                     label = { Text("Crop") },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                    modifier = Modifier.testTag(TestKeys.MODE_CROP),
+                    colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
                     ),
@@ -296,7 +329,9 @@ private fun RunCard(
                             text.toIntOrNull()?.let { onStateChange(state.copy(limitValue = it)) }
                         },
                         singleLine = true,
-                        modifier = Modifier.width(120.dp),
+                        modifier = Modifier
+                            .width(120.dp)
+                            .testTag(TestKeys.LIMIT_VALUE),
                     )
                     Text(
                         BackupLimit.unit(state.limitType),
@@ -317,14 +352,16 @@ private fun RunCard(
                 val crop = state.mode == "crop"
                 Button(
                     onClick = { if (crop) confirmCrop = true else onStart() },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(TestKeys.START_RUN),
                     colors = if (crop) {
-                        androidx.compose.material3.ButtonDefaults.buttonColors(
+                        ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         )
                     } else {
-                        androidx.compose.material3.ButtonDefaults.buttonColors()
+                        ButtonDefaults.buttonColors()
                     },
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
@@ -332,7 +369,7 @@ private fun RunCard(
                     Text(if (crop) "Start Crop Backup" else "Start Copy Backup")
                 }
                 if (confirmCrop) {
-                    androidx.compose.material3.AlertDialog(
+                    AlertDialog(
                         onDismissRequest = { confirmCrop = false },
                         title = { Text("Start crop backup?") },
                         text = {
@@ -343,17 +380,22 @@ private fun RunCard(
                             )
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = { confirmCrop = false; onStart() },
-                            ) { Text("Start crop") }
+                            TextButton(onClick = { confirmCrop = false; onStart() }) {
+                                Text("Start crop")
+                            }
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(
-                                onClick = { confirmCrop = false },
-                            ) { Text("Cancel") }
+                            TextButton(onClick = { confirmCrop = false }) { Text("Cancel") }
                         },
                     )
                 }
+            }
+            val retryable = (progress["retryable"] as? Number)?.toInt() ?: 0
+            if (retryable > 0 && !running) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.testTag(TestKeys.RETRY_ERRORS),
+                ) { Text("Retry $retryable item(s)") }
             }
             message?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -370,7 +412,7 @@ private fun PermissionCard(
 ) {
     Card {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("PERMISSIONS", style = MaterialTheme.typography.labelMedium)
+            SectionLabel("PERMISSIONS")
             if (permissions["hasMedia"] != true) {
                 Text("Media access is required to read the selected sources.")
                 Button(onClick = onRequestPermissions) { Text("Grant media permissions") }
@@ -398,6 +440,14 @@ private fun ProgressCard(progress: Map<String, Any?>) {
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
+            val destination = progress["destination"] as? String ?: ""
+            if (destination.isNotEmpty()) {
+                Text(
+                    "Destination: $destination",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             val total = (progress["total"] as? Number)?.toInt() ?: 0
             val done = ((progress["transferred"] as? Number)?.toInt() ?: 0) +
                 ((progress["skipped"] as? Number)?.toInt() ?: 0)
@@ -453,86 +503,3 @@ private fun stateLabel(state: String, stage: String?): String = when (state) {
     "error" -> "Finished with errors"
     else -> state.replaceFirstChar { it.uppercase() }
 }
-
-@Composable
-private fun SourceNodeRow(
-    node: SourceNode,
-    enabled: Set<String>,
-    stats: Map<String, Map<String, Any>>,
-    expanded: Set<String>,
-    onToggle: (Set<String>, Boolean) -> Unit,
-    onExpand: (String) -> Unit,
-    depth: Int = 0,
-) {
-    val leaves = node.leafIds
-    val selected = leaves.count { it in enabled }
-    val checkState = when {
-        selected == 0 -> ToggleableState.Off
-        selected == leaves.size -> ToggleableState.On
-        else -> ToggleableState.Indeterminate
-    }
-    val open = node.id in expanded
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = (depth * 12).dp),
-        ) {
-            if (node.isLeaf) {
-                Spacer(Modifier.width(40.dp))
-            } else {
-                IconButton(onClick = { onExpand(node.id) }) {
-                    Icon(
-                        if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (open) {
-                            "Collapse ${node.label}"
-                        } else {
-                            "Expand ${node.label}"
-                        },
-                    )
-                }
-            }
-            TriStateCheckbox(
-                state = checkState,
-                onClick = { onToggle(leaves, checkState != ToggleableState.On) },
-                modifier = Modifier.semantics { contentDescription = node.label },
-            )
-            Column(Modifier.weight(1f)) {
-                Text(node.label, style = MaterialTheme.typography.bodyMedium)
-                val files = countOf(stats, leaves)
-                if (files > 0) {
-                    Text(
-                        "$files ${if (files == 1L) "file" else "files"} • " +
-                            formatBytes(bytesOf(stats, leaves)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        if (open) {
-            for (child in node.children) {
-                SourceNodeRow(
-                    node = child,
-                    enabled = enabled,
-                    stats = stats,
-                    expanded = expanded,
-                    onToggle = onToggle,
-                    onExpand = onExpand,
-                    depth = depth + 1,
-                )
-            }
-        }
-    }
-}
-
-private fun countOf(stats: Map<String, Map<String, Any>>, leaf: String): Long =
-    (stats[leaf]?.get("count") as? Number)?.toLong() ?: 0L
-
-private fun countOf(stats: Map<String, Map<String, Any>>, leaves: Set<String>): Long =
-    leaves.sumOf { countOf(stats, it) }
-
-private fun bytesOf(stats: Map<String, Map<String, Any>>, leaf: String): Long =
-    (stats[leaf]?.get("totalBytes") as? Number)?.toLong() ?: 0L
-
-private fun bytesOf(stats: Map<String, Map<String, Any>>, leaves: Set<String>): Long =
-    leaves.sumOf { bytesOf(stats, it) }

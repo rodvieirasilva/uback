@@ -2,18 +2,21 @@ package uback.rodvieirasilva.github.io.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTransferTest {
 
     private val current = AppState(
-        destination = DestinationSettings(
-            type = "smb_nas",
-            host = "nas",
-            share = "backup",
-            username = "user",
-            password = "kept-in-keystore",
+        destinations = listOf(
+            DestinationSettings(
+                type = "smb_nas",
+                host = "nas",
+                share = "backup",
+                username = "user",
+                password = "kept-in-keystore",
+            ),
         ),
         whatsappKey = "kept-whatsapp-key",
         enabledSources = setOf("camera.images"),
@@ -31,7 +34,9 @@ class SettingsTransferTest {
     fun `import restores settings and keeps current secrets`() {
         val raw = SettingsTransfer.encode(
             current.copy(
-                destination = current.destination.copy(host = "other-nas", parallel = true),
+                destinations = listOf(
+                    current.destination.copy(host = "other-nas", parallel = true),
+                ),
                 enabledSources = setOf("dji"),
                 mode = "crop",
                 limitType = "files",
@@ -73,5 +78,74 @@ class SettingsTransferTest {
         assertEquals(current.mode, imported.mode)
         assertEquals(current.limitType, imported.limitType)
         assertEquals(0, imported.limitValue)
+    }
+
+    @Test
+    fun `expanded tree nodes round-trip`() {
+        val state = AppState(expandedSources = setOf("whatsapp", "camera.images"))
+        val decoded = SettingsTransfer.decode(SettingsTransfer.encode(state), AppState()).getOrThrow()
+        assertEquals(setOf("whatsapp", "camera.images"), decoded.expandedSources)
+    }
+
+    @Test
+    fun `customised expansion round-trips as empty, not as default`() {
+        val state = AppState(expandedSources = emptySet())
+        val decoded = SettingsTransfer.decode(SettingsTransfer.encode(state), AppState()).getOrThrow()
+        assertEquals(emptySet<String>(), decoded.expandedSources)
+    }
+
+    @Test
+    fun `unset expansion stays unset`() {
+        val decoded = SettingsTransfer.decode(
+            SettingsTransfer.encode(AppState(expandedSources = null)),
+            AppState(expandedSources = setOf("camera")),
+        ).getOrThrow()
+        assertNull(decoded.expandedSources)
+    }
+
+    @Test
+    fun `multiple destinations and retention round-trip`() {
+        val state = AppState(
+            destinations = listOf(
+                DestinationSettings(id = "nas", name = "NAS", host = "nas", share = "a", password = "p1"),
+                DestinationSettings(
+                    id = "cloud",
+                    name = "Cloud",
+                    enabled = false,
+                    type = "s3",
+                    host = "https://s3.example.com",
+                    share = "bucket",
+                    password = "p2",
+                ),
+            ),
+            retention = RetentionSettings.defaults + (RetentionSettings.SMS to 20),
+        )
+        val decoded = SettingsTransfer.decode(SettingsTransfer.encode(state), state).getOrThrow()
+        assertEquals(listOf("nas", "cloud"), decoded.destinations.map { it.id })
+        assertEquals(listOf("p1", "p2"), decoded.destinations.map { it.password })
+        assertEquals(false, decoded.destinations[1].enabled)
+        assertEquals(20, decoded.retention[RetentionSettings.SMS])
+    }
+
+    @Test
+    fun `legacy single destination imports into the first entry`() {
+        val raw = """{"schema_version":1,"destination":{"host":"old-nas","share":"old"}}"""
+        val current = AppState(
+            destinations = listOf(
+                DestinationSettings(id = "primary", password = "kept"),
+                DestinationSettings(id = "extra", host = "extra"),
+            ),
+        )
+        val decoded = SettingsTransfer.decode(raw, current).getOrThrow()
+        assertEquals("old-nas", decoded.destinations.first().host)
+        assertEquals("kept", decoded.destinations.first().password)
+        assertEquals(listOf("primary", "extra"), decoded.destinations.map { it.id })
+    }
+
+    @Test
+    fun `documents without the key keep the current expansion`() {
+        val raw = """{"schema_version":1,"generator":"uback"}"""
+        val decoded = SettingsTransfer.decode(raw, AppState(expandedSources = setOf("camera"))).getOrThrow()
+        assertEquals(setOf("camera"), decoded.expandedSources)
     }
 }

@@ -128,6 +128,7 @@ class RootBackupClient(private val context: Context) : AutoCloseable {
                     .put("domain", smb.domain),
             )
             .put("mode", request.mode)
+            .put("holdLocalState", request.holdLocalState)
             .put("items", JSONArray().apply { request.items.forEach { put(it.toJson()) } })
         val file = File(context.cacheDir, "root_job_${UUID.randomUUID()}.json")
         file.writeText(json.toString())

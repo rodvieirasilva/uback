@@ -1,6 +1,7 @@
 package uback.rodvieirasilva.github.io.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +39,34 @@ class CustomFolderEntryTest {
         assertEquals("custom.dji-media", spec.id)
         assertEquals("DJI/Media", spec.relativePath)
         assertEquals("custom/dji-media", spec.remoteSubpath)
+    }
+
+    @Test
+    fun `advanced options reach the spec and survive json`() {
+        val entry = CustomFolderEntry.create("DJI/Media", "Drone")!!.copy(
+            includePatterns = listOf("*.mp4", "IMG_*"),
+            includeHidden = true,
+            snapshot = false,
+            formatter = "template",
+            template = "{destination}/{name}",
+            retention = 3,
+        )
+        val spec = entry.toSpec()
+        assertEquals(listOf("*.mp4", "IMG_*"), spec.includePatterns)
+        assertTrue(spec.includeHidden)
+        assertFalse(spec.snapshot)
+        assertEquals("template", spec.formatter)
+        assertEquals("{destination}/{name}", spec.template)
+        assertEquals(3, spec.retention)
+
+        val restored = CustomFolderEntry.decodeList(CustomFolderEntry.encodeList(listOf(entry))).single()
+        assertEquals(entry, restored)
+    }
+
+    @Test
+    fun `patterns parse from a comma separated list`() {
+        assertEquals(listOf("*.mp4", "IMG_*"), CustomFolderEntry.parsePatterns(" *.mp4 , IMG_* ,, "))
+        assertEquals(emptyList<String>(), CustomFolderEntry.parsePatterns("  "))
     }
 
     @Test

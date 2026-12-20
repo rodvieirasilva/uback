@@ -34,6 +34,8 @@ data class CustomFolderSpec(
     val formatter: String = "",
     /** Used when [formatter] is `template`, e.g. `{destination}/{name}`. */
     val template: String = "",
+    /** Snapshot keep override for this source (null = the type default). */
+    val retention: Int? = null,
 ) {
     val normalizedRelativePath: String = relativePath
         .replace('\\', '/')
@@ -109,6 +111,7 @@ data class CustomFolderSpec(
                 fileSource = map["fileSource"] == true,
                 formatter = (map["formatter"] as? String)?.trim()?.lowercase().orEmpty(),
                 template = (map["template"] as? String)?.trim().orEmpty(),
+                retention = (map["retention"] as? Number)?.toInt()?.coerceAtLeast(0),
             )
         }
     }

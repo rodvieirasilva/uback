@@ -9,3 +9,19 @@ paths = [
   '''mobile/test/.*_test\.dart$''',
   '''scripts/e2e_.*\.(py|sh)$''',
 ]
+
+# Exact false positives, matched on the whole line so a real secret in the
+# same file is still reported.
+[[allowlists]]
+description = "Synthetic repeated hex fixture in LogRedactorTest"
+regexTarget = "line"
+regexes = [
+  '''val key = "0123456789abcdef"\.repeat\(4\)''',
+]
+
+[[allowlists]]
+description = "Commented api_hash placeholder in the example config (never a live value)"
+regexTarget = "line"
+regexes = [
+  '''^\s*#\s*api_hash\s*=\s*"[0-9a-fA-F]{32}"\s*$''',
+]

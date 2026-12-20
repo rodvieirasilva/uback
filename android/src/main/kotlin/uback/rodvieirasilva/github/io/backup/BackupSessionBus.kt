@@ -57,6 +57,28 @@ object BackupSessionBus {
     val pauseRequested = AtomicBoolean(false)
     private val pauseLock = Object()
 
+    /**
+     * Items a run could not finish (failed, or still queued when it was
+     * cancelled), kept for the "Retry" action. Survives until the next run.
+     */
+    private val pending = java.util.Collections.synchronizedList(mutableListOf<BackupItemPayload>())
+
+    fun recordPendingItem(item: BackupItemPayload) {
+        synchronized(pending) {
+            if (pending.none { it.id == item.id && it.localPath == item.localPath }) pending.add(item)
+        }
+    }
+
+    fun recordPendingItems(items: List<BackupItemPayload>) {
+        items.forEach(::recordPendingItem)
+    }
+
+    fun pendingItems(): List<BackupItemPayload> = synchronized(pending) { pending.toList() }
+
+    fun pendingCount(): Int = synchronized(pending) { pending.size }
+
+    fun clearPendingItems() = synchronized(pending) { pending.clear() }
+
     /** Atomically claims the single backup slot; false when a backup is already active. */
     fun tryClaimRun(): Boolean = isRunning.compareAndSet(false, true)
 

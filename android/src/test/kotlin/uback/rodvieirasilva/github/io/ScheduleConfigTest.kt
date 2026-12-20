@@ -19,6 +19,7 @@ class ScheduleConfigTest {
                     days = setOf(1, 3),
                     hour = 22,
                     minute = 30,
+                    selectionId = "sel.gallery",
                     sourceIds = setOf("camera.images", "screenshots"),
                     batchLimit = 0,
                     maxRunMinutes = 0,
@@ -89,6 +90,7 @@ class ScheduleConfigTest {
                         "days" to listOf(1, 2),
                         "hour" to 22,
                         "minute" to 15,
+                        "sourceSelection" to "sel.gallery",
                         "batchLimit" to 0,
                         "maxRunMinutes" to 90,
                         "mode" to "crop",
@@ -101,6 +103,7 @@ class ScheduleConfigTest {
             customFolders = emptyList(),
         )
         assertEquals("s1", config.schedules.single().id)
+        assertEquals("sel.gallery", config.schedules.single().selectionId)
         assertEquals(setOf(1, 2), config.schedules.single().days)
         assertEquals(22, config.schedules.single().hour)
         assertEquals(15, config.schedules.single().minute)

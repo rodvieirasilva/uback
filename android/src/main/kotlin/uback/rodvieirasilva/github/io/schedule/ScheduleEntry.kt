@@ -13,6 +13,8 @@ data class ScheduleEntry(
     val hour: Int = 3,
     val minute: Int = 0,
     val enabled: Boolean = true,
+    /** Saved selection bound to this window ("" = the current source selection). */
+    val selectionId: String = "",
     /** Resolved source ids for this window (empty = the config's current selection). */
     val sourceIds: Set<String> = emptySet(),
     /** Only back up files modified in the last N days (0 = everything). */
@@ -37,6 +39,7 @@ data class ScheduleEntry(
         .put("hour", hour)
         .put("minute", minute)
         .put("enabled", enabled)
+        .put("sourceSelection", selectionId)
         .put("sourceIds", JSONArray(sourceIds.sorted()))
         .put("recentDays", recentDays)
         .apply {
@@ -61,6 +64,7 @@ data class ScheduleEntry(
             hour = obj.optInt("hour", 3).coerceIn(0, 23),
             minute = obj.optInt("minute", 0).coerceIn(0, 59),
             enabled = obj.optBoolean("enabled", true),
+            selectionId = obj.optString("sourceSelection"),
             sourceIds = obj.optJSONArray("sourceIds")?.toStringList()?.toSet() ?: emptySet(),
             recentDays = obj.optInt("recentDays", 0).coerceAtLeast(0),
             batchLimit = if (obj.has("batchLimit")) obj.optInt("batchLimit").coerceAtLeast(0) else null,
@@ -83,6 +87,7 @@ data class ScheduleEntry(
             hour = ((map["hour"] as? Number)?.toInt() ?: 3).coerceIn(0, 23),
             minute = ((map["minute"] as? Number)?.toInt() ?: 0).coerceIn(0, 59),
             enabled = map["enabled"] as? Boolean ?: true,
+            selectionId = (map["sourceSelection"] as? String).orEmpty(),
             sourceIds = (map["sourceIds"] as? List<*>)
                 ?.mapNotNull { it as? String }
                 ?.toSet()

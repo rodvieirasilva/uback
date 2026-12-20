@@ -62,6 +62,18 @@ data class BackupJobRequest(
     val maxRunMinutes: Int = 0,
     /** Snapshots to keep per source family on the destination (empty = no pruning). */
     val retention: Map<String, Int> = emptyMap(),
+    /** Per-source keep overrides keyed by remote subpath (source options). */
+    val retentionOverrides: Map<String, Int> = emptyMap(),
+    /**
+     * When true, files are uploaded and verified but nothing local is finalised
+     * (no delta watermark commit, no snapshot temp cleanup, no crop deletion):
+     * a later destination still needs the same files.
+     */
+    val holdLocalState: Boolean = false,
+    /** Destination shown in the progress card and notification, e.g. "NAS (2/3)". */
+    val destinationLabel: String = "",
+    /** False for intermediate destinations of a multi-destination run. */
+    val notifyCompletion: Boolean = true,
     /** True when a scheduler worker claimed [BackupSessionBus.isRunning] for this request. */
     val claimedSlot: Boolean = false,
     /** rclone engine settings when the window opts in (null = smbj). */

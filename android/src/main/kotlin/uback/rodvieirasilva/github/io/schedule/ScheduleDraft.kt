@@ -8,30 +8,24 @@ import uback.rodvieirasilva.github.io.settings.AppState
  * unit tested without WorkManager.
  */
 object ScheduleDraft {
+    /**
+     * Builds the sealed config from the app settings. [base] carries the fields
+     * this screen does not edit (rclone engine, timeouts) so saving never wipes
+     * them; [gates] are the global automation switches.
+     */
     fun build(
         state: AppState,
         enabled: Boolean,
-        hour: Int,
-        minute: Int,
+        schedules: List<ScheduleEntry>,
         deviceFolder: String,
+        gates: AutomationGates = AutomationGates(),
+        base: ScheduleConfig = ScheduleConfig(),
     ): ScheduleConfig {
         val dest = state.destination
-        return ScheduleConfig(
+        val normalized = gates.normalized()
+        return base.copy(
             enabled = enabled,
-            schedules = listOf(
-                ScheduleEntry(
-                    id = "daily",
-                    days = (1..7).toSet(),
-                    hour = hour.coerceIn(0, 23),
-                    minute = minute.coerceIn(0, 59),
-                    sourceIds = state.enabledSources,
-                    recentDays = if (state.limitType == BackupLimit.TYPE_RECENT_DAYS) {
-                        state.limitValue
-                    } else {
-                        0
-                    },
-                ),
-            ),
+            schedules = resolve(state, schedules),
             enabledSourceIds = state.enabledSources,
             mode = state.mode,
             // 0 = unlimited, matching the per-window override semantics.
@@ -47,6 +41,39 @@ object ScheduleDraft {
             whatsappKey = state.whatsappKey.takeIf { it.isNotBlank() },
             deviceFolder = deviceFolder,
             customFolders = state.customFolders.map { it.toSpec() },
+            retention = state.retention,
+            wifiOnly = normalized.wifiOnly,
+            chargingOnly = normalized.chargingOnly,
+            homeSsid = normalized.homeSsid.takeIf { it.isNotBlank() },
+            batteryFloorPercent = normalized.batteryFloorPercent,
+            galleryAutoSync = normalized.galleryAutoSync,
         )
+    }
+
+    /**
+     * Binds every window to its saved selection (falling back to the current
+     * selection), clamps time fields and keeps at least one weekday.
+     */
+    fun resolve(state: AppState, schedules: List<ScheduleEntry>): List<ScheduleEntry> {
+        val selections = state.savedSelections.associateBy { it.id }
+        return schedules.ifEmpty { listOf(ScheduleEntry(id = "daily")) }.map { entry ->
+            val selection = selections[entry.selectionId]
+            entry.copy(
+                id = entry.id.ifBlank { "s1" },
+                days = entry.days.filter { it in 1..7 }.toSet().ifEmpty { (1..7).toSet() },
+                hour = entry.hour.coerceIn(0, 23),
+                minute = entry.minute.coerceIn(0, 59),
+                sourceIds = selection?.sourceIds
+                    ?: entry.sourceIds.ifEmpty { state.enabledSources },
+            )
+        }
+    }
+
+    /** Next free `sN` id for a new window. */
+    fun nextId(schedules: List<ScheduleEntry>): String {
+        val highest = schedules.maxOfOrNull { entry ->
+            Regex("(\\d+)$").find(entry.id)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        } ?: 0
+        return "s${highest + 1}"
     }
 }

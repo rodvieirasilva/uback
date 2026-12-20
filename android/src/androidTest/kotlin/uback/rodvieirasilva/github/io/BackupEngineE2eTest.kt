@@ -285,6 +285,118 @@ class BackupEngineE2eTest {
     }
 
     @Test
+    fun identicalSnapshotIsSkippedAndRetentionKeepsDistinct() {
+        val config = SmbConnectionConfig(
+            host = "10.0.2.2",
+            port = 4455,
+            share = "safe",
+            basePath = "local/phone",
+            username = "testuser",
+            password = "testpass",
+            domain = "",
+        )
+        val device = "rodrigo"
+        // Unique per run: the share is reused between test runs.
+        val source = "e2e-snapshots-${System.currentTimeMillis()}"
+        // The service prefixes basePath + device; the client path is share-relative.
+        val root = "${config.basePath}/$device/$source"
+        val oldStamp = "20260101_010101"
+        val dupStamp = "20260102_020202"
+        val sameStamp = "20260103_030303"
+        val changedStamp = "20260104_040404"
+        val local = File(context.cacheDir, "e2e-snapshot.txt").apply {
+            writeText("same snapshot payload")
+        }
+
+        SmbTransferClient(config).use { client ->
+            client.reconnect()
+            client.writeSmallFileVerified("$root/$oldStamp", "data.txt", local.readBytes())
+            client.writeSmallFileVerified("$root/$dupStamp", "data.txt", local.readBytes())
+
+            // The newest snapshot already holds this file: skip the copy and
+            // do not leave an empty timestamp folder behind.
+            val skippedRun = runService(
+                snapshotRequest(config, local, device, source, sameStamp),
+            )
+            assertEquals("completed", skippedRun["state"])
+            assertEquals(1, (skippedRun["skipped"] as? Number)?.toInt())
+            assertEquals(0, (skippedRun["transferred"] as? Number)?.toInt())
+            assertTrue(client.readSmallFileBytes("$root/$sameStamp/data.txt") == null)
+
+            // Distinct retention: the older duplicate is removed, the newest kept.
+            assertEquals(1, client.pruneSnapshots(root, 1))
+            assertTrue(client.readSmallFileBytes("$root/$oldStamp/data.txt") == null)
+            assertTrue(client.readSmallFileBytes("$root/$dupStamp/data.txt") != null)
+
+            // A changed payload is copied normally.
+            local.writeText("changed snapshot payload")
+            val changedRun = runService(
+                snapshotRequest(config, local, device, source, changedStamp),
+            )
+            assertEquals("completed", changedRun["state"])
+            assertEquals(1, (changedRun["transferred"] as? Number)?.toInt())
+            assertTrue(client.readSmallFileBytes("$root/$changedStamp/data.txt") != null)
+            // Two distinct snapshots now: nothing else is pruned.
+            assertEquals(0, client.pruneSnapshots(root, 2))
+        }
+    }
+
+    private fun snapshotRequest(
+        config: SmbConnectionConfig,
+        local: File,
+        device: String,
+        source: String,
+        stamp: String,
+    ): BackupJobRequest = BackupJobRequest(
+        smbConfig = config,
+        mode = "copy",
+        deviceFolder = device,
+        items = listOf(
+            BackupItemPayload(
+                id = "e2e_snapshot_$stamp",
+                contentUri = null,
+                fileName = "data.txt",
+                localPath = local.absolutePath,
+                sourceFolder = source,
+                sizeBytes = local.length(),
+                createdAtMs = System.currentTimeMillis(),
+                isSnapshot = true,
+                remoteDirRel = "$source/$stamp",
+            ),
+        ),
+        destinationType = "smb_nas",
+    )
+
+    /** Starts the foreground service and waits until the run reaches a terminal state. */
+    private fun runService(request: BackupJobRequest): Map<String, Any?> {
+        BackupSessionBus.pendingRequest = request
+        androidx.core.content.ContextCompat.startForegroundService(
+            context,
+            android.content.Intent(context, BackupForegroundService::class.java).apply {
+                action = BackupForegroundService.ACTION_START
+            },
+        )
+        val startDeadline = android.os.SystemClock.elapsedRealtime() + 15_000
+        while (!BackupSessionBus.isRunning.get() &&
+            android.os.SystemClock.elapsedRealtime() < startDeadline
+        ) {
+            Thread.sleep(50)
+        }
+        val deadline = android.os.SystemClock.elapsedRealtime() + 120_000
+        var event = BackupSessionBus.latestEvent
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            event = BackupSessionBus.latestEvent
+            if (!BackupSessionBus.isRunning.get() &&
+                event["state"] in setOf("completed", "error", "cancelled")
+            ) {
+                break
+            }
+            Thread.sleep(200)
+        }
+        return event
+    }
+
+    @Test
     fun deletionGateDeletesOnlyVerifiedFiles() {
         // Read-only sources are data, not a special case in the cleaner.
         assertEquals(

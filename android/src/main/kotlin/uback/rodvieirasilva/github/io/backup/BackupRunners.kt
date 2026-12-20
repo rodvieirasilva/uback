@@ -34,7 +34,13 @@ object BackupRunners {
         val onTouchActivity: () -> Unit,
     )
 
-    fun finalizeVerifiedItem(context: Context, mode: String, item: BackupItemPayload) {
+    fun finalizeVerifiedItem(
+        context: Context,
+        mode: String,
+        item: BackupItemPayload,
+        holdLocalState: Boolean = false,
+    ) {
+        if (holdLocalState) return
         if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
             WhatsAppDeltaState.commitFromDeltaFile(
                 context = context,
@@ -105,9 +111,10 @@ object BackupRunners {
                     onProgress = { copied -> cb.onItemProgress(item.fileName, "uploading", copied) },
                     isCancelled = { BackupSessionBus.cancelRequested.get() },
                 )
-                finalizeVerifiedItem(context, request.mode, item)
-                if ((!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) ||
-                    item.id.startsWith("telegram_delta_")
+                finalizeVerifiedItem(context, request.mode, item, request.holdLocalState)
+                if (!request.holdLocalState &&
+                    ((!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) ||
+                        item.id.startsWith("telegram_delta_"))
                 ) {
                     RemoteStateSync.pushStateToS3(context, s3Cfg, request.deviceFolder)
                 }
@@ -169,7 +176,7 @@ object BackupRunners {
                                     onBytesProgress = {},
                                     isCancelled = { BackupSessionBus.cancelRequested.get() },
                                 )
-                                finalizeVerifiedItem(context, request.mode, item)
+                                finalizeVerifiedItem(context, request.mode, item, request.holdLocalState)
                                 synchronized(counterLock) {
                                     cb.onTouchActivity()
                                     cb.onItemVerified(item, result.outcome == TransferOutcome.SKIPPED_ALREADY_VERIFIED)

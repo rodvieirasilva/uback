@@ -38,11 +38,9 @@ internal fun Field(
         singleLine = true,
         modifier = modifier,
         keyboardOptions = if (numeric) {
-            androidx.compose.foundation.text.KeyboardOptions(
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-            )
+            KeyboardOptions(keyboardType = KeyboardType.Number)
         } else {
-            androidx.compose.foundation.text.KeyboardOptions()
+            KeyboardOptions()
         },
         visualTransformation = if (secret) {
             PasswordVisualTransformation()

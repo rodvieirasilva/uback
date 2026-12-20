@@ -71,6 +71,7 @@ class BackupRootService : RootService() {
             val config = JSONObject(File(configPath).readText())
             val smb = SmbConnectionConfig.fromMap(config.getJSONObject("smb").toMap())
             val mode = config.optString("mode", "copy")
+            val holdLocalState = config.optBoolean("holdLocalState", false)
             val items = config.getJSONArray("items")
             val client = SmbTransferClient(smb)
             try {
@@ -96,7 +97,7 @@ class BackupRootService : RootService() {
                             TransferOutcome.SKIPPED_ALREADY_VERIFIED -> skipped++
                         }
                         bytesDone += item.sizeBytes
-                        finalizeItem(item, mode)
+                        if (!holdLocalState) finalizeItem(item, mode)
                     } catch (_: InterruptedException) {
                         status = STATUS_CANCELLED
                         break

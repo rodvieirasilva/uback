@@ -839,15 +839,113 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
      * overwriting the previous version in-place via `.uback.tmp` -> atomic rename.
      */
     /**
-     * Deletes the oldest timestamped snapshot folders under [remoteDirRel], keeping the
-     * newest [keep]. Returns how many folders were removed (retention setting).
+     * Deletes timestamped snapshot folders under [remoteDirRel], keeping the
+     * newest [keep] *distinct* ones: a folder identical to a newer snapshot
+     * (same names and sizes) does not consume the quota. Returns how many
+     * folders were removed (retention setting).
      */
     fun pruneSnapshots(remoteDirRel: String, keep: Int): Int {
         if (keep <= 0) return 0
         val share = ensureConnected()
         val normDir = normalizeSmbPath(remoteDirRel)
         val entries = runCatching { share.list(normDir) }.getOrNull() ?: return 0
-        val stampDirs = entries
+        val stampDirs = snapshotFolders(entries)
+        var pruned = 0
+        val kept = LinkedHashSet<String>()
+        for (name in stampDirs) {
+            touchActivity()
+            val signature = snapshotSignature(share, "$normDir\\$name") ?: "unique:$name"
+            if (signature in kept || kept.size >= keep) {
+                deleteRemoteTree(share, "$normDir\\$name")
+                pruned++
+            } else {
+                kept += signature
+            }
+        }
+        return pruned
+    }
+
+    /** The newest timestamped snapshot folder under [remoteDirRel], excluding [excludeStamp]. */
+    fun latestSnapshotFolder(remoteDirRel: String, excludeStamp: String? = null): String? {
+        val share = ensureConnected()
+        val entries = runCatching { share.list(normalizeSmbPath(remoteDirRel)) }.getOrNull() ?: return null
+        return snapshotFolders(entries)
+            .filter { it != excludeStamp }
+            .maxOrNull()
+    }
+
+    /** True when [name] is a `YYYYMMDD_HHmmss` snapshot folder name. */
+    fun isSnapshotStamp(name: String): Boolean = SNAPSHOT_DIR_RE.matches(name)
+
+    /**
+     * True when [localFiles] and the files in [remoteDirRel] are the same
+     * multiset by size and SHA-256, ignoring names: a snapshot whose content
+     * did not change (even if the export renamed its files) does not need to
+     * be copied again.
+     */
+    fun folderMatches(
+        remoteDirRel: String,
+        localFiles: List<File>,
+        isCancelled: () -> Boolean = { false },
+    ): Boolean {
+        if (localFiles.isEmpty() || localFiles.any { !it.exists() || !it.isFile }) return false
+        val share = ensureConnected()
+        val normDir = normalizeSmbPath(remoteDirRel)
+        val entries = runCatching { share.list(normDir) }.getOrNull() ?: return false
+        val remote = entries
+            .filter { entry ->
+                val isDir =
+                    (entry.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+                !isDir && entry.fileName != "." && entry.fileName != ".."
+            }
+            .map { (it.fileName ?: "") to it.endOfFile }
+            .filter { it.first.isNotEmpty() }
+        if (remote.size != localFiles.size) return false
+        val localBySize = localFiles.groupBy { it.length() }
+        val remoteBySize = remote.groupBy { it.second }
+        if (localBySize.keys != remoteBySize.keys) return false
+        for ((size, files) in localBySize) {
+            if (isCancelled()) return false
+            val remoteNames = remoteBySize[size] ?: return false
+            if (files.size != remoteNames.size) return false
+            val buffer = selectDynamicBufferSize(size)
+            val localHashes = files.map { file ->
+                computeLocalSha256(
+                    localFile = file,
+                    totalSize = size,
+                    bufferSize = buffer,
+                    onFileBytesProgress = { _, _, _ -> },
+                    isCancelled = isCancelled,
+                    waitIfPaused = {},
+                )
+            }.sorted()
+            val remoteHashes = remoteNames.map { (name, _) ->
+                computeRemoteSha256(
+                    share = share,
+                    remotePath = joinSmbPath(normDir, name),
+                    expectedSize = size,
+                    bufferSize = buffer,
+                    onFileBytesProgress = { _, _, _ -> },
+                    isCancelled = isCancelled,
+                    waitIfPaused = {},
+                )
+            }.sorted()
+            if (localHashes != remoteHashes) return false
+        }
+        return true
+    }
+
+    /** Removes a snapshot folder when every file in it was already backed up. */
+    fun deleteSnapshotFolderIfEmpty(remoteDirRel: String, stamp: String) {
+        val share = ensureConnected()
+        val path = joinSmbPath(normalizeSmbPath(remoteDirRel), stamp)
+        val entries = runCatching { share.list(path) }.getOrNull() ?: return
+        if (entries.any { it.fileName != "." && it.fileName != ".." }) return
+        runCatching { share.rmdir(path, false) }
+    }
+
+    private fun snapshotFolders(entries: List<com.hierynomus.msfscc.fileinformation.FileIdBothDirectoryInformation>): List<String> =
+        entries
             .filter { entry ->
                 val isDir =
                     (entry.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
@@ -855,13 +953,15 @@ class SmbTransferClient(private val config: SmbConnectionConfig) : AutoCloseable
             }
             .mapNotNull { it.fileName }
             .sortedDescending()
-        var pruned = 0
-        for (name in stampDirs.drop(keep)) {
-            touchActivity()
-            deleteRemoteTree(share, "$normDir\\$name")
-            pruned++
-        }
-        return pruned
+
+    /** Cheap identity of a snapshot folder: sorted file names and sizes. */
+    private fun snapshotSignature(share: DiskShare, path: String): String? {
+        val entries = runCatching { share.list(path) }.getOrNull() ?: return null
+        return entries
+            .filter { it.fileName != "." && it.fileName != ".." }
+            .map { "${it.fileName}:${it.endOfFile}" }
+            .sorted()
+            .joinToString("|")
     }
 
     private fun deleteRemoteTree(share: DiskShare, path: String) {

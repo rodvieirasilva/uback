@@ -1,5 +1,6 @@
 package uback.rodvieirasilva.github.io.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,9 +17,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,11 +31,6 @@ import uback.rodvieirasilva.github.io.settings.AppState
 import uback.rodvieirasilva.github.io.settings.CustomFolderEntry
 import uback.rodvieirasilva.github.io.settings.SavedSelection
 import uback.rodvieirasilva.github.io.settings.SettingsFiles
-import uback.rodvieirasilva.github.io.settings.DestinationSettings
-import uback.rodvieirasilva.github.io.transfer.S3BackupClient
-import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
-import uback.rodvieirasilva.github.io.transfer.destinationType
-import uback.rodvieirasilva.github.io.transfer.destinationTypes
 
 @Composable
 fun SettingsScreen(
@@ -51,11 +46,6 @@ fun SettingsScreen(
     scope: CoroutineScope,
     availableSourceIds: Set<String>,
 ) {
-    val dest = state.destination
-    fun updateDestination(transform: (DestinationSettings) -> DestinationSettings) {
-        onStateChange(state.copy(destination = transform(dest)))
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -63,85 +53,23 @@ fun SettingsScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("DESTINATION")
-                val destType = destinationType(dest.type)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (type in destinationTypes) {
-                        FilterChip(
-                            selected = dest.type == type.id,
-                            onClick = {
-                                updateDestination { it.copy(type = type.id, port = type.defaultPort) }
-                            },
-                            label = { Text(type.label) },
-                        )
-                    }
-                }
-                Field(
-                    label = destType.hostLabel,
-                    value = dest.host,
-                    onChange = { updateDestination { d -> d.copy(host = it) } },
-                )
-                if (destType.showsPort) {
-                    Field(
-                        label = "Port",
-                        value = dest.port.toString(),
-                        numeric = true,
-                        onChange = { text ->
-                            text.toIntOrNull()?.let { port ->
-                                updateDestination { it.copy(port = port) }
-                            }
-                        },
-                    )
-                }
-                Field(
-                    label = destType.shareLabel,
-                    value = dest.share,
-                    onChange = { updateDestination { d -> d.copy(share = it) } },
-                )
-                Field(
-                    label = destType.basePathLabel,
-                    value = dest.basePath,
-                    onChange = { updateDestination { d -> d.copy(basePath = it) } },
-                )
-                Field(
-                    label = destType.userLabel,
-                    value = dest.username,
-                    onChange = { updateDestination { d -> d.copy(username = it) } },
-                )
-                var showPassword by remember { mutableStateOf(false) }
-                Field(
-                    label = destType.secretLabel,
-                    value = dest.password,
-                    secret = !showPassword,
-                    trailing = {
-                        TextButton(onClick = { showPassword = !showPassword }) {
-                            Text(if (showPassword) "Hide" else "Show")
-                        }
-                    },
-                    onChange = { updateDestination { d -> d.copy(password = it) } },
-                )
-                Field(
-                    label = destType.domainLabel,
-                    value = dest.domain,
-                    onChange = { updateDestination { d -> d.copy(domain = it) } },
-                )
-                if (destType.showsParallel) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("Parallel small files", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = dest.parallel,
-                            onCheckedChange = { on -> updateDestination { it.copy(parallel = on) } },
-                        )
-                    }
-                }
-            }
-        }
+        DestinationsCard(
+            destinations = state.destinations,
+            onChange = { onStateChange(state.copy(destinations = it)) },
+        )
+
+        RetentionCard(
+            retention = state.retention,
+            onChange = { onStateChange(state.copy(retention = it)) },
+        )
 
         TelegramCard(telegramController, scope)
 
-        AutomationCard(scheduleController, scope)
+        AutomationCard(
+            scheduleController = scheduleController,
+            selections = state.savedSelections,
+            scope = scope,
+        )
 
         val context = LocalContext.current
         val files = remember { SettingsFiles(context) }
@@ -154,7 +82,10 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedButton(
                         onClick = {
                             configMessage = runCatching { "Exported to ${files.export(state)}" }
@@ -210,12 +141,17 @@ fun SettingsScreen(
         Card {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("CUSTOM FOLDERS")
+                var editingId by remember { mutableStateOf<String?>(null) }
                 for (folder in state.customFolders) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(folder.displayName, style = MaterialTheme.typography.bodyMedium)
                             Text(folder.relativePath, style = MaterialTheme.typography.bodySmall)
                         }
+                        TextButton(
+                            onClick = { editingId = if (editingId == folder.id) null else folder.id },
+                            modifier = Modifier.testTag(TestKeys.customFolderOptions(folder.id)),
+                        ) { Text(if (editingId == folder.id) "Close" else "Options") }
                         TextButton(
                             onClick = {
                                 onStateChange(
@@ -227,17 +163,50 @@ fun SettingsScreen(
                             },
                         ) { Text("Remove") }
                     }
+                    if (editingId == folder.id) {
+                        CustomFolderOptionsEditor(
+                            entry = folder,
+                            onChange = { updated ->
+                                onStateChange(
+                                    state.copy(
+                                        customFolders = state.customFolders.map {
+                                            if (it.id == folder.id) updated else it
+                                        },
+                                    ),
+                                )
+                            },
+                        )
+                    }
                 }
-                var folderPath by remember { mutableStateOf("") }
-                var folderName by remember { mutableStateOf("") }
-                Field(label = "Folder path", value = folderPath, onChange = { folderPath = it })
-                OutlinedButton(onClick = { onPickFolder { picked -> if (picked != null) folderPath = picked } }) {
-                    Text("Browse folder")
-                }
-                Field(label = "Display name (optional)", value = folderName, onChange = { folderName = it })
+                var draft by remember { mutableStateOf(CustomFolderEntry("", "", "", "")) }
+                Field(
+                    label = "Folder path",
+                    value = draft.relativePath,
+                    onChange = { draft = draft.copy(relativePath = it) },
+                )
                 OutlinedButton(
                     onClick = {
-                        val entry = CustomFolderEntry.create(folderPath, folderName)
+                        onPickFolder { picked ->
+                            if (picked != null) draft = draft.copy(relativePath = picked)
+                        }
+                    },
+                ) { Text("Browse folder") }
+                Field(
+                    label = "Display name (optional)",
+                    value = draft.displayName,
+                    onChange = { draft = draft.copy(displayName = it) },
+                )
+                CustomFolderOptionsEditor(entry = draft, onChange = { draft = it })
+                OutlinedButton(
+                    onClick = {
+                        val entry = CustomFolderEntry.create(draft.relativePath, draft.displayName)
+                            ?.copy(
+                                includePatterns = draft.includePatterns,
+                                includeHidden = draft.includeHidden,
+                                snapshot = draft.snapshot,
+                                formatter = draft.formatter,
+                                template = draft.template,
+                            )
                         if (entry != null && state.customFolders.none { it.id == entry.id }) {
                             onStateChange(
                                 state.copy(
@@ -245,8 +214,7 @@ fun SettingsScreen(
                                     enabledSources = state.enabledSources + entry.id,
                                 ),
                             )
-                            folderPath = ""
-                            folderName = ""
+                            draft = CustomFolderEntry("", "", "", "")
                         }
                     },
                 ) { Text("Add folder") }
@@ -313,12 +281,17 @@ fun SettingsScreen(
                         "notifications: ${permissions["hasNotifications"] == true}",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedButton(onClick = onRequestPermissions) { Text("Grant") }
                     OutlinedButton(onClick = onOpenAllFiles) { Text("All files") }
                 }
             }
         }
+
+        HistoryCard()
 
         Text(
             "UBack $versionLabel",

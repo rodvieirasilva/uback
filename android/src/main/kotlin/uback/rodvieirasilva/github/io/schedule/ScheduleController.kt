@@ -9,17 +9,16 @@ import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.settings.DeviceFolder
 
 /**
- * Native Automation controller: loads the saved window, saves a daily window
- * from the current settings and triggers a run now. All WorkManager work stays
- * in [ScheduleWork].
+ * Native Automation controller: loads the saved windows, saves the edited list
+ * and triggers a run now. All WorkManager work stays in [ScheduleWork].
  */
 class ScheduleController(
     private val context: Context,
     private val prefs: AppPreferences,
 ) {
     val enabled = MutableStateFlow(false)
-    val hour = MutableStateFlow(3)
-    val minute = MutableStateFlow(0)
+    val schedules = MutableStateFlow<List<ScheduleEntry>>(listOf(ScheduleEntry(id = "daily")))
+    val gates = MutableStateFlow(AutomationGates())
     val status = MutableStateFlow<Map<String, Any?>>(emptyMap())
     val message = MutableStateFlow<String?>(null)
 
@@ -27,13 +26,35 @@ class ScheduleController(
         withContext(Dispatchers.IO) {
             ScheduleConfigStore.load(context)?.let { config ->
                 enabled.value = config.enabled
-                config.schedules.firstOrNull()?.let { entry ->
-                    hour.value = entry.hour
-                    minute.value = entry.minute
-                }
+                if (config.schedules.isNotEmpty()) schedules.value = config.schedules
+                gates.value = AutomationGates(
+                    wifiOnly = config.wifiOnly,
+                    chargingOnly = config.chargingOnly,
+                    homeSsid = config.homeSsid.orEmpty(),
+                    batteryFloorPercent = config.batteryFloorPercent,
+                    galleryAutoSync = config.galleryAutoSync,
+                )
             }
             status.value = ScheduleWork.status(context)
         }
+    }
+
+    fun updateGates(updated: AutomationGates) {
+        gates.value = updated
+    }
+
+    fun addSchedule() {
+        val entry = ScheduleEntry(id = ScheduleDraft.nextId(schedules.value))
+        schedules.value = schedules.value + entry
+    }
+
+    fun updateSchedule(updated: ScheduleEntry) {
+        schedules.value = schedules.value.map { if (it.id == updated.id) updated else it }
+    }
+
+    fun removeSchedule(id: String) {
+        if (schedules.value.size <= 1) return
+        schedules.value = schedules.value.filterNot { it.id == id }
     }
 
     suspend fun save(): Boolean = withContext(Dispatchers.IO) {
@@ -45,9 +66,11 @@ class ScheduleController(
         val config = ScheduleDraft.build(
             state = state,
             enabled = enabled.value,
-            hour = hour.value,
-            minute = minute.value,
+            schedules = schedules.value,
             deviceFolder = deviceFolder,
+            gates = gates.value,
+            // Keep the fields the Automation card does not edit (rclone engine, ...).
+            base = ScheduleConfigStore.load(context) ?: ScheduleConfig(),
         )
         if (!ScheduleConfigStore.save(context, config)) {
             message.value = "Unable to save the schedule"
@@ -55,7 +78,7 @@ class ScheduleController(
         }
         if (config.enabled) {
             ScheduleWork.enqueue(context, config)
-            message.value = "Scheduled daily at %02d:%02d".format(hour.value, minute.value)
+            message.value = "${config.schedules.size} scheduled window(s) saved"
         } else {
             ScheduleWork.cancel(context)
             message.value = "Schedule disabled"
@@ -64,8 +87,8 @@ class ScheduleController(
         true
     }
 
-    fun runNow() {
-        ScheduleWork.runNow(context, ScheduleWork.NOW_ID)
+    fun runNow(scheduleId: String = ScheduleWork.NOW_ID) {
+        ScheduleWork.runNow(context, scheduleId)
         message.value = "Scheduled run requested"
     }
 }

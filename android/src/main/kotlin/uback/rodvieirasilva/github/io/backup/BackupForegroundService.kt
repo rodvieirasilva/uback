@@ -137,6 +137,7 @@ class BackupForegroundService : Service() {
         var failed = 0
         var completedBytes = 0L
         val snapshotParents = mutableSetOf<String>()
+        val snapshotDirs = mutableSetOf<String>()
         val errors = mutableListOf<Map<String, String>>()
         var activeElapsedMs = 0L
         var activeSegmentStartMs = SystemClock.elapsedRealtime()
@@ -245,6 +246,8 @@ class BackupForegroundService : Service() {
                     "currentFileTotalBytes" to fileTotalBytes,
                     "currentFileElapsedMs" to fileElapsedMs,
                     "errors" to errors.toList(),
+                    "destination" to request.destinationLabel,
+                    "retryable" to BackupSessionBus.pendingCount(),
                 ),
             )
             val modeVerb = if (request.mode == "crop") "Moving" else "Backing up"
@@ -263,6 +266,7 @@ class BackupForegroundService : Service() {
                 "hashing" -> "Hashing SHA-256"
                 "uploading" -> "Uploading"
                 "verifying" -> "Verifying SHA-256 read-back"
+                "comparing_snapshots" -> "Comparing with the last snapshot"
                 "cleaning_up" -> "Freeing local space"
                 "retrying" -> "Retrying SMB transfer"
                 "paused" -> "Paused — tap Resume to continue"
@@ -299,7 +303,8 @@ class BackupForegroundService : Service() {
                         isPaused = state == "paused",
                     )
                 }
-            } else if ((state == "completed" || state == "cancelled" || state == "error") &&
+            } else if (request.notifyCompletion &&
+                (state == "completed" || state == "cancelled" || state == "error") &&
                 !(request.trigger == "gallery_sync" && state == "completed")
             ) {
                 // Gallery mirroring stays quiet on success; failures are still reported.
@@ -348,6 +353,7 @@ class BackupForegroundService : Service() {
             onItemError = { item, msg ->
                 failed++
                 errors.add(mapOf("fileName" to item.fileName, "message" to msg))
+                BackupSessionBus.recordPendingItem(item)
                 emitProgress(state = "running", stage = "error", currentFile = item.fileName)
             },
             onItemProgress = { fileName, stage, inFlight ->
@@ -459,7 +465,12 @@ class BackupForegroundService : Service() {
                             TransferOutcome.TRANSFERRED_VERIFIED -> transferred++
                             TransferOutcome.SKIPPED_ALREADY_VERIFIED -> skipped++
                         }
-                        // Same post-upload duties as the smbj loop below.
+                        // Same post-upload duties as the smbj loop below, deferred
+                        // while another destination still needs the same files.
+                        if (request.holdLocalState) {
+                            emitProgress(state = "running", stage = "rclone", currentFile = item.fileName)
+                            return@run
+                        }
                         if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
                             WhatsAppDeltaState.commitFromDeltaFile(
                                 context = applicationContext,
@@ -537,6 +548,11 @@ class BackupForegroundService : Service() {
                 zone = zone,
                 cb = runnerCallbacks.copy(onTouchActivity = { smbClient.touchActivity() }),
             )
+            // Snapshot folders whose content already exists in the newest
+            // snapshot of the same source: copying them again is pointless.
+            // The stage keeps the stalled-socket watchdog out of this phase.
+            emitProgress(state = "running", stage = "comparing_snapshots", currentFile = "")
+            val alreadyCopiedDirs = identicalSnapshotDirs(smbClient, request, sequentialItems)
 
             for (item in sequentialItems) {
                 if (deadlineAtMs > 0L && SystemClock.elapsedRealtime() >= deadlineAtMs) {
@@ -559,11 +575,13 @@ class BackupForegroundService : Service() {
                     pauseGate()
                 } catch (_: InterruptedException) {
                     finalRunStatus = "cancelled"
+                    BackupSessionBus.recordPendingItems(sequentialItems.dropWhile { it !== item })
                     emitProgress(state = "cancelled", stage = "cancelled", currentFile = item.fileName)
                     return
                 }
                 if (BackupSessionBus.cancelRequested.get()) {
                     finalRunStatus = "cancelled"
+                    BackupSessionBus.recordPendingItems(sequentialItems.dropWhile { it !== item })
                     emitProgress(state = "cancelled", stage = "cancelled", currentFile = item.fileName)
                     return
                 }
@@ -588,6 +606,26 @@ class BackupForegroundService : Service() {
                 }
                 if (!item.remoteDirRel.isNullOrBlank()) {
                     snapshotParents.add(item.remoteDirRel.substringBeforeLast('/'))
+                    snapshotDirs.add(item.remoteDirRel)
+                }
+
+                // Distinct snapshots: when the newest existing snapshot of this
+                // source already holds the same content (size + SHA-256), skip
+                // the copy entirely.
+                if (!item.remoteDirRel.isNullOrBlank() && item.remoteDirRel in alreadyCopiedDirs) {
+                    // The file is already on this destination: run the normal
+                    // post-verification duties (temp cleanup, watermark commit,
+                    // crop deletion is still gated by mode/read-only).
+                    BackupRunners.finalizeVerifiedItem(
+                        context = applicationContext,
+                        mode = request.mode,
+                        item = item,
+                        holdLocalState = request.holdLocalState,
+                    )
+                    skipped++
+                    completedBytes += item.sizeBytes
+                    emitProgress(state = "running", stage = "verified", currentFile = item.fileName)
+                    continue
                 }
 
                 try {
@@ -638,7 +676,17 @@ class BackupForegroundService : Service() {
                     )
 
                     // Commit incremental WhatsApp/Telegram delta watermark STRICTLY AFTER verified upload.
+                    // While another destination is pending, keep the files and cursors untouched.
                     var deltaCommitted = false
+                    if (request.holdLocalState) {
+                        when (result.outcome) {
+                            TransferOutcome.TRANSFERRED_VERIFIED -> transferred++
+                            TransferOutcome.SKIPPED_ALREADY_VERIFIED -> skipped++
+                        }
+                        completedBytes += item.sizeBytes
+                        emitProgress(state = "running", stage = "verified", currentFile = item.fileName)
+                        continue
+                    }
                     if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
                         WhatsAppDeltaState.commitFromDeltaFile(
                             context = applicationContext,
@@ -701,11 +749,13 @@ class BackupForegroundService : Service() {
                     emitProgress(state = "running", stage = "verified", currentFile = item.fileName)
                 } catch (_: InterruptedException) {
                     finalRunStatus = "cancelled"
+                    BackupSessionBus.recordPendingItems(sequentialItems.dropWhile { it !== item })
                     emitProgress(state = "cancelled", stage = "cancelled", currentFile = item.fileName)
                     return
                 } catch (e: Throwable) {
                     // Keep snapshot temp file on failure so "Retry Errors" can re-upload it.
                     UbackLog.e("UBack", "Backup failed for ${item.fileName}", e)
+                    BackupSessionBus.recordPendingItem(item)
                     failed++
                     errors.add(
                         mapOf(
@@ -724,15 +774,30 @@ class BackupForegroundService : Service() {
             }
             recordExecutionSummary(finalRunStatus)
             executionRecorded = true
-            RemoteStateSync.pushStateToSmb(
-                context = applicationContext,
-                smbClient = smbClient,
-                basePath = request.smbConfig.basePath,
-                deviceFolder = request.deviceFolder,
-            )
+            if (!request.holdLocalState) {
+                RemoteStateSync.pushStateToSmb(
+                    context = applicationContext,
+                    smbClient = smbClient,
+                    basePath = request.smbConfig.basePath,
+                    deviceFolder = request.deviceFolder,
+                )
+            }
             emitProgress(state = "completed", stage = finalRunStatus, currentFile = "")
             // Stop the 1s heartbeat first: it must never overwrite the terminal state.
             watchdogJob.cancel()
+            // Folders left empty by the identical-snapshot skip are not history.
+            if (!request.holdLocalState) {
+                for (dir in snapshotDirs) {
+                    val stamp = dir.substringAfterLast('/')
+                    if (!smbClient.isSnapshotStamp(stamp)) continue
+                    val parentAbs = listOf(
+                        request.smbConfig.basePath,
+                        request.deviceFolder,
+                        dir.substringBeforeLast('/'),
+                    ).filter { it.isNotBlank() }.joinToString("/")
+                    runCatching { smbClient.deleteSnapshotFolderIfEmpty(parentAbs, stamp) }
+                }
+            }
             // Best-effort pruning after the run is reported as finished.
             SnapshotRetention.prune(smbClient, request, snapshotParents)
         } catch (e: Throwable) {
@@ -750,7 +815,7 @@ class BackupForegroundService : Service() {
             watchdogJob.cancel()
             if (!executionRecorded) {
                 recordExecutionSummary(finalRunStatus)
-                if (smbConnected) {
+                if (smbConnected && !request.holdLocalState) {
                     RemoteStateSync.pushStateToSmb(
                         context = applicationContext,
                         smbClient = smbClient,
@@ -762,11 +827,48 @@ class BackupForegroundService : Service() {
             runCatching { smbClient.close() }
             // Staged root copies never outlive the run: commit the incremental
             // boundary only for a fully consumed run, then wipe the staging tree.
-            RootStaging.finishRun(applicationContext)
+            // A pending destination still reads the same staged files.
+            if (!request.holdLocalState) RootStaging.finishRun(applicationContext)
         }
     }
 
-
+    /**
+     * Snapshot folders of this run whose content equals the newest existing
+     * snapshot of the same source (by size and SHA-256, names ignored).
+     */
+    private fun identicalSnapshotDirs(
+        smbClient: SmbTransferClient,
+        request: BackupJobRequest,
+        items: List<BackupItemPayload>,
+    ): Set<String> {
+        val groups = items
+            .filter { !it.remoteDirRel.isNullOrBlank() }
+            .groupBy { it.remoteDirRel!! }
+        if (groups.isEmpty()) return emptySet()
+        val identical = mutableSetOf<String>()
+        for ((dir, files) in groups) {
+            if (BackupSessionBus.cancelRequested.get()) break
+            val stamp = dir.substringAfterLast('/')
+            if (!smbClient.isSnapshotStamp(stamp)) continue
+            val parentAbs = listOf(
+                request.smbConfig.basePath,
+                request.deviceFolder,
+                dir.substringBeforeLast('/'),
+            ).filter { it.isNotBlank() }.joinToString("/")
+            val previous = smbClient.latestSnapshotFolder(parentAbs, excludeStamp = stamp) ?: continue
+            val matches = runCatching {
+                smbClient.folderMatches(
+                    remoteDirRel = "$parentAbs/$previous",
+                    localFiles = files.map { File(it.localPath) },
+                    isCancelled = { BackupSessionBus.cancelRequested.get() },
+                )
+            }.onFailure {
+                UbackLog.w("UBack", "Snapshot compare failed for $dir: ${it.message}")
+            }.getOrDefault(false)
+            if (matches) identical += dir
+        }
+        return identical
+    }
 
     @Suppress("DEPRECATION")
     private fun acquireLocks() {

@@ -248,6 +248,7 @@ private fun customFolderFromJson(obj: JSONObject): CustomFolderSpec? = CustomFol
         "fileSource" to obj.optBoolean("fileSource", false),
         "formatter" to obj.optString("formatter"),
         "template" to obj.optString("template"),
+        "retention" to if (obj.has("retention")) obj.optInt("retention") else null,
     ),
 )
 
@@ -263,6 +264,7 @@ private fun CustomFolderSpec.toJson(): JSONObject = JSONObject()
     .put("fileSource", fileSource)
     .put("formatter", formatter)
     .put("template", template)
+    .apply { retention?.let { put("retention", it) } }
 
 /** Accepted rclone read-back scopes: this run's files, the whole tree, or none. */
 internal val RCLONE_VERIFY_VALUES = setOf("files", "folder", "none")

@@ -99,16 +99,18 @@ fun UBackApp(
     Scaffold(
         bottomBar = {
             NavigationBar {
+                // The label already names the item: a description on the icon
+                // would make TalkBack announce each tab twice.
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0 },
-                    icon = { Icon(Icons.Filled.Backup, contentDescription = "Backup") },
+                    icon = { Icon(Icons.Filled.Backup, contentDescription = null) },
                     label = { Text("Backup") },
                 )
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { tab = 1 },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                     label = { Text("Settings") },
                 )
             }

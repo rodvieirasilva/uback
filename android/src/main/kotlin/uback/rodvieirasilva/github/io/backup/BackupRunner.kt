@@ -3,9 +3,15 @@ package uback.rodvieirasilva.github.io.backup
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import uback.rodvieirasilva.github.io.backup.BackupForegroundService
 import uback.rodvieirasilva.github.io.backup.BackupItemPayload
 import uback.rodvieirasilva.github.io.backup.BackupJobRequest
@@ -57,53 +63,145 @@ class BackupRunner(
         }
     }
 
-    /** Discovers the selected sources and starts the foreground service. */
-    suspend fun start(): Boolean = withContext(Dispatchers.IO) {
-        if (BackupSessionBus.isRunning.get()) {
+    /**
+     * Starts the destination chain on a process-wide scope (a rotation must not
+     * stop it after the first destination) and returns immediately.
+     */
+    fun start(): Boolean {
+        if (BackupSessionBus.isRunning.get() || !chainInFlight.compareAndSet(false, true)) {
             message.value = "A backup is already running"
-            return@withContext false
+            return false
         }
+        chainScope.launch {
+            try {
+                runChain()
+            } finally {
+                chainInFlight.set(false)
+            }
+        }
+        return true
+    }
+
+    /**
+     * Re-runs the items a previous run could not finish (failed, or still
+     * queued when it was cancelled) against every enabled destination.
+     */
+    fun retryPending(): Boolean {
+        val pending = BackupSessionBus.pendingItems()
+        if (pending.isEmpty()) {
+            message.value = "Nothing to retry"
+            return false
+        }
+        if (BackupSessionBus.isRunning.get() || !chainInFlight.compareAndSet(false, true)) {
+            message.value = "A backup is already running"
+            return false
+        }
+        chainScope.launch {
+            try {
+                runChain(payloads = pending)
+            } finally {
+                chainInFlight.set(false)
+            }
+        }
+        return true
+    }
+
+    /**
+     * Discovers the selected sources once and runs the foreground service for
+     * every enabled destination, in order. Only the last destination finalises
+     * local state (delta watermarks, snapshot cleanup, crop deletion), so the
+     * same files reach all of them. With [payloads], a retry runs exactly those
+     * items instead of a fresh discovery.
+     */
+    private suspend fun runChain(payloads: List<BackupItemPayload>? = null) = withContext(Dispatchers.IO) {
         val state = prefs.load()
-        if (state.destination.host.isBlank() || state.destination.share.isBlank()) {
+        val destinations = state.enabledDestinations
+        if (destinations.isEmpty()) {
             message.value = "Set the destination first"
-            return@withContext false
+            return@withContext
         }
-        SelfExports.writeConfig(context, state)
-        val limit = BackupLimit.from(state.limitType, state.limitValue)
-        val items = BackupPlanner.plan(
-            MediaDiscovery.discover(
-                context = context,
-                enabledSources = enabledSources(state),
-                customFolders = state.customFolders.map { it.toSpec() } + SelfExports.specs(context),
-                perSourceLimit = limit?.maxFiles,
-                whatsappKey = state.whatsappKey.ifBlank { null },
-            ),
-            limit,
-        )
+        val items: List<BackupItemPayload> = if (payloads != null) {
+            payloads
+        } else {
+            SelfExports.writeConfig(context, state)
+            val limit = BackupLimit.from(state.limitType, state.limitValue)
+            BackupPlanner.plan(
+                MediaDiscovery.discover(
+                    context = context,
+                    enabledSources = enabledSources(state),
+                    customFolders = state.customFolders.map { it.toSpec() } + SelfExports.specs(context),
+                    perSourceLimit = limit?.maxFiles,
+                    whatsappKey = state.whatsappKey.ifBlank { null },
+                ),
+                limit,
+            ).map { it.toPayload() }
+        }
         if (items.isEmpty()) {
             message.value = "Nothing selected to back up"
-            return@withContext false
+            return@withContext
         }
-        val dest = state.destination
-        val destType = destinationType(dest.type)
-        BackupSessionBus.pendingRequest = BackupJobRequest(
-            smbConfig = destType.smbConfig(dest),
-            mode = state.mode,
-            deviceFolder = deviceFolder(state),
-            items = items.map { it.toPayload() },
-            destinationType = destType.id,
-            s3Config = destType.s3Config(dest),
-            smbParallelEnabled = dest.parallel,
-            trigger = "manual",
-        )
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, BackupForegroundService::class.java).apply {
-                action = BackupForegroundService.ACTION_START
-            },
-        )
+        // This run supersedes the previous retry list; new failures refill it.
+        BackupSessionBus.clearPendingItems()
         message.value = null
-        true
+        var failedEarlier = false
+        for ((index, dest) in destinations.withIndex()) {
+            // A cancel from the previous destination stops the chain.
+            if (index > 0 && BackupSessionBus.cancelRequested.get()) break
+            val lastDestination = index == destinations.lastIndex
+            // Finalise (crop delete, delta commit, snapshot cleanup) only when
+            // every destination succeeded: a failed one must be retried with
+            // the same files still available.
+            val finalPass = lastDestination && !failedEarlier
+            val destType = destinationType(dest.type)
+            val label = if (destinations.size > 1) {
+                "${dest.name} (${index + 1}/${destinations.size})"
+            } else {
+                dest.name
+            }
+            BackupSessionBus.pendingRequest = BackupJobRequest(
+                smbConfig = destType.smbConfig(dest),
+                // Crop deletion only runs on the final destination.
+                mode = if (finalPass) state.mode else "copy",
+                deviceFolder = deviceFolder(state),
+                items = items,
+                destinationType = destType.id,
+                s3Config = destType.s3Config(dest),
+                smbParallelEnabled = dest.parallel,
+                trigger = "manual",
+                retention = state.retention,
+                retentionOverrides = SnapshotRetention.overrides(state.customFolders.map { it.toSpec() }),
+                holdLocalState = !finalPass,
+                destinationLabel = label,
+                notifyCompletion = lastDestination,
+            )
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, BackupForegroundService::class.java).apply {
+                    action = BackupForegroundService.ACTION_START
+                },
+            )
+            awaitRunFinished()
+            when (BackupSessionBus.latestEvent["state"]) {
+                "cancelled" -> break
+                "error" -> failedEarlier = true
+            }
+        }
+        if (failedEarlier) {
+            message.value = "Some destinations failed; files are kept for the next run"
+        }
+    }
+
+    /**
+     * Waits for the service to claim the run slot and then release it. The
+     * claim wait is bounded: a service that never starts must not hang the UI.
+     */
+    private suspend fun awaitRunFinished() {
+        val claimed = withTimeoutOrNull(CLAIM_TIMEOUT_MS) {
+            while (!BackupSessionBus.isRunning.get()) delay(POLL_MS)
+            true
+        } ?: false
+        if (!claimed) return
+        while (BackupSessionBus.isRunning.get()) delay(POLL_MS)
     }
 
     fun pause() {
@@ -136,6 +234,15 @@ class BackupRunner(
                 Intent(context, BackupForegroundService::class.java).apply { this.action = action },
             )
         }
+    }
+
+    private companion object {
+        const val CLAIM_TIMEOUT_MS = 30_000L
+        const val POLL_MS = 100L
+
+        /** Outlives any one screen, so the destination chain keeps going. */
+        val chainScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val chainInFlight = AtomicBoolean(false)
     }
 }
 

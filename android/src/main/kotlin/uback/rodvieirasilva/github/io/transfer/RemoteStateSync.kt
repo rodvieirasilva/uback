@@ -66,6 +66,60 @@ object RemoteStateSync {
             .put("trigger", trigger)
     }
 
+    /** One finished run, as shown in the history card. */
+    data class ExecutionRecord(
+        val startedAtMs: Long,
+        val status: String,
+        val mode: String,
+        val transferred: Int,
+        val skipped: Int,
+        val failed: Int,
+        val bytesTransferred: Long,
+        val sources: List<String>,
+        val trigger: String,
+    )
+
+    /** Cumulative counters plus the most recent runs. */
+    data class History(
+        val totalRuns: Long,
+        val successfulRuns: Long,
+        val filesTransferred: Long,
+        val filesFailed: Long,
+        val bytesTransferred: Long,
+        val lastRunAtMs: Long,
+        val lastSuccessfulAtMs: Long,
+        val executions: List<ExecutionRecord>,
+    )
+
+    /** Reads the local execution history (synced with every destination). */
+    fun history(context: Context, limit: Int = 5): History {
+        val prefs = context.getSharedPreferences(EXEC_PREFS, Context.MODE_PRIVATE)
+        return History(
+            totalRuns = prefs.getLong("totalRuns", 0L),
+            successfulRuns = prefs.getLong("successfulRuns", 0L),
+            filesTransferred = prefs.getLong("totalFilesTransferred", 0L),
+            filesFailed = prefs.getLong("totalFilesFailed", 0L),
+            bytesTransferred = prefs.getLong("totalBytesTransferred", 0L),
+            lastRunAtMs = prefs.getLong("lastRunAtMs", 0L),
+            lastSuccessfulAtMs = prefs.getLong("lastSuccessfulRunAtMs", 0L),
+            executions = loadRecentExecutions(prefs).take(limit).map { obj ->
+                ExecutionRecord(
+                    startedAtMs = obj.optLong("startedAtMs"),
+                    status = obj.optString("status"),
+                    mode = obj.optString("mode"),
+                    transferred = obj.optInt("transferred"),
+                    skipped = obj.optInt("skipped"),
+                    failed = obj.optInt("failed"),
+                    bytesTransferred = obj.optLong("bytesTransferred"),
+                    sources = obj.optJSONArray("sources")?.let { array ->
+                        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+                    } ?: emptyList(),
+                    trigger = obj.optString("trigger", "manual"),
+                )
+            },
+        )
+    }
+
     @Synchronized
     fun recordExecution(context: Context, summary: ExecutionSummary) {
         val prefs = context.getSharedPreferences(EXEC_PREFS, Context.MODE_PRIVATE)

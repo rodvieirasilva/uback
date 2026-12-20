@@ -14,8 +14,10 @@ import uback.rodvieirasilva.github.io.backup.BackupForegroundService
 import uback.rodvieirasilva.github.io.backup.BackupItemPayload
 import uback.rodvieirasilva.github.io.backup.BackupJobRequest
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
+import uback.rodvieirasilva.github.io.backup.SnapshotRetention
 import uback.rodvieirasilva.github.io.discovery.DiscoveredMediaItem
 import uback.rodvieirasilva.github.io.discovery.MediaDiscovery
+import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.transfer.RcloneArgs
 import uback.rodvieirasilva.github.io.transfer.RcloneRun
 
@@ -45,8 +47,9 @@ class BackupSchedulerWorker(
         val isGallery = scheduleId == ScheduleWork.GALLERY_ID
         // A one-off "Run now" executes the entry (or the current config) immediately.
         val runNow = inputData.getBoolean(ScheduleWork.KEY_RUN_NOW, scheduleId == ScheduleWork.NOW_ID)
-        // Gallery mirroring is independent from the "scheduled backups" master switch.
-        if (!config.enabled && !isGallery) {
+        // Gallery mirroring and an explicit "Run now" are independent from the
+        // "scheduled backups" master switch.
+        if (!config.enabled && !isGallery && !runNow) {
             UbackLog.w("UBack", "scheduled run skipped: schedule disabled (id=$scheduleId)")
             return Result.success()
         }
@@ -144,8 +147,19 @@ class BackupSchedulerWorker(
                 return runCatching {
                     setForeground(ScheduleNotifications.foregroundInfo(applicationContext))
                     val items = withContext(Dispatchers.IO) {
+                        // The saved selection bound to this window wins over the
+                        // ids snapshotted when the schedule was saved, so edits
+                        // to a selection apply to the next run.
+                        val selectionSources = scheduleEntry?.selectionId
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { id ->
+                                AppPreferences(applicationContext).load().savedSelections
+                                    .firstOrNull { it.id == id }
+                                    ?.sourceIds
+                            }
                         val enabledSources = when {
                             isGallery -> config.gallerySourceIds
+                            !selectionSources.isNullOrEmpty() -> selectionSources
                             scheduleEntry?.sourceIds?.isNotEmpty() == true -> scheduleEntry.sourceIds
                             else -> config.enabledSourceIds
                         }
@@ -181,6 +195,7 @@ class BackupSchedulerWorker(
                         trigger = if (isGallery) "gallery_sync" else "scheduled",
                         maxRunMinutes = maxRunMinutes,
                         retention = config.retention,
+                        retentionOverrides = SnapshotRetention.overrides(config.customFolders),
                         claimedSlot = true,
                         rclone = rclone,
                         useRootService = useRootService,
