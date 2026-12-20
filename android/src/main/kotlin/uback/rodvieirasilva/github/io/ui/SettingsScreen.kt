@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uback.rodvieirasilva.github.io.discovery.SourceTreeConfig
+import uback.rodvieirasilva.github.io.chat.telegram.TelegramConnectController
 import uback.rodvieirasilva.github.io.schedule.ScheduleController
 import uback.rodvieirasilva.github.io.settings.AppState
 import uback.rodvieirasilva.github.io.settings.CustomFolderEntry
@@ -45,6 +46,7 @@ fun SettingsScreen(
     onOpenAllFiles: () -> Unit,
     versionLabel: String,
     scheduleController: ScheduleController,
+    telegramController: TelegramConnectController,
     scope: CoroutineScope,
     availableSourceIds: Set<String>,
 ) {
@@ -135,6 +137,8 @@ fun SettingsScreen(
                 }
             }
         }
+
+        TelegramCard(telegramController, scope)
 
         AutomationCard(scheduleController, scope)
 
