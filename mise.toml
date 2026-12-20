@@ -1,6 +1,5 @@
 [tools]
 java = "temurin-25"
-flutter = "latest"
 
 [env]
 ANDROID_HOME = "{{get_env(name='ANDROID_HOME', default=env.HOME ~ '/Android/Sdk')}}"
@@ -12,12 +11,16 @@ _.path = [
 ]
 
 [tasks.config]
-description = "Generate mobile/dart_defines.json from local config.toml"
+description = "Generate the gitignored native defaults asset from local config.toml"
 run = "python3 scripts/parse_config.py"
 
 [tasks.config-phones]
 description = "Generate gitignored per-phone profiles (config.<phone>.local.toml, 0600)"
 run = "python3 scripts/device_configs.py"
+
+[tasks.config-phones-layered]
+description = "Generate layered gitignored configs/ (base + per-phone overrides, 0600)"
+run = "python3 scripts/device_configs.py --layout dir"
 
 [tasks.build-phone]
 description = "Build per-phone release APK(s); pass phone names, e.g. `mise run build-phone rodrigos23fe`"
@@ -36,22 +39,22 @@ description = "Find duplicated code across Kotlin, Python, YAML and Markdown (js
 run = "npx --yes jscpd@4 --config .jscpd.json ."
 
 [tasks.audit]
-description = "Audit Pub and Maven dependencies against OSV vulnerabilities"
+description = "Audit Maven/Python dependencies against OSV vulnerabilities"
 run = "python3 scripts/audit_dependencies.py"
 
 [tasks.analyze]
-description = "Run Flutter static analysis"
-dir = "mobile"
-run = "flutter analyze"
+description = "Compile the Kotlin app (static check)"
+dir = "android"
+run = "./gradlew compileDebugKotlin"
 
 [tasks.test]
-description = "Run Flutter unit and widget tests"
-dir = "mobile"
-run = "flutter test"
+description = "Run Android JVM unit tests"
+dir = "android"
+run = "./gradlew testDebugUnitTest"
 
 [tasks.coverage]
-description = "Run Flutter unit/widget tests with coverage and enforce >= 80% line coverage"
-run = "cd mobile && flutter test --coverage && cd .. && python3 scripts/check_coverage.py mobile/coverage/lcov.info --min 80"
+description = "Run unit tests with JaCoCo and enforce the line coverage threshold"
+run = "bash scripts/run_coverage.sh"
 
 [tasks.setup-avd]
 description = "Ensure the Android test AVD exists"
@@ -66,7 +69,7 @@ description = "Stop the running Android Emulator"
 run = "bash scripts/emulator_ctl.sh stop"
 
 [tasks.test-e2e]
-description = "Run full E2E integration tests on Android Emulator against a real local SMB2 server"
+description = "Run instrumented E2E on the Android Emulator against a real local SMB2 server"
 run = "bash scripts/e2e_emulator.sh"
 
 [tasks.test-e2e-chaos]
@@ -78,29 +81,33 @@ description = "Capture updated Dark & Light screenshots in docs/screenshots/ via
 run = "bash scripts/update_screenshots.sh"
 
 [tasks.release-check]
-description = "Run analyze, unit/widget tests with >=80% coverage, and full Emulator E2E tests before releasing"
+description = "Run analyze, unit tests with coverage, and the full Emulator E2E before releasing"
 depends = ["analyze", "coverage", "test-e2e"]
 
 [tasks.build-apk]
-description = "Build debug APK with config.toml defaults injected"
+description = "Build debug APK with config defaults injected"
 depends = ["config"]
-dir = "mobile"
-run = "flutter build apk --debug --dart-define-from-file=dart_defines.json"
+dir = "android"
+run = "./gradlew assembleDebug"
 
 [tasks.build-release]
-description = "Build release APK with config.toml defaults injected"
+description = "Build release APK with config defaults injected"
 depends = ["config"]
-dir = "mobile"
-run = "flutter build apk --release --dart-define-from-file=dart_defines.json"
+dir = "android"
+run = "./gradlew assembleRelease"
 
 [tasks.deploy-device]
-description = "Build debug APK with config.toml defaults and install on wireless ADB device"
+description = "Build debug APK with config defaults and install on wireless ADB device"
 run = "bash scripts/deploy_device.sh debug"
 
 [tasks.deploy-release]
-description = "Build release APK with config.toml defaults and install on wireless ADB device"
+description = "Build release APK with config defaults and install on wireless ADB device"
 run = "bash scripts/deploy_device.sh release"
 
 [tasks.secrets]
 description = "Scan git history and workspace for leaked credentials with gitleaks"
 run = "gitleaks git --no-banner --redact"
+
+[tasks.check]
+description = "Pre-commit checks: analyze, unit tests, script tests and secret scan"
+depends = ["analyze", "test", "test-scripts", "secrets"]

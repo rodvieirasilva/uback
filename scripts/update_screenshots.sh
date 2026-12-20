@@ -5,14 +5,21 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AVD_NAME="${UBACK_AVD_NAME:-uback_test_avd}"
 PKG="uback.rodvieirasilva.github.io"
 OUT_DIR="$REPO_ROOT/docs/screenshots"
-APK_PATH="$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-debug.apk"
+APK_PATH="$REPO_ROOT/android/build/outputs/apk/debug/app-debug.apk"
+ASSET="$REPO_ROOT/android/src/main/assets/uback-defaults.json"
 
 STARTED_EMULATOR=0
 EMU_PID=""
 EMU_SERIAL=""
-TMP_DIR="$(mktemp -d /tmp/uback-shots-XXXXXX)"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/uback-shots-XXXXXX")"
+ASSET_BACKUP="$TMP_DIR/uback-defaults.json.bak"
 
 cleanup() {
+  if [[ -f "$ASSET_BACKUP" ]]; then
+    cp "$ASSET_BACKUP" "$ASSET"
+  else
+    rm -f "$ASSET"
+  fi
   if [[ "$STARTED_EMULATOR" -eq 1 && "${KEEP_EMULATOR:-0}" != "1" ]]; then
     [[ -n "$EMU_SERIAL" ]] && adb -s "$EMU_SERIAL" emu kill >/dev/null 2>&1 || true
     [[ -n "$EMU_PID" ]] && kill -0 "$EMU_PID" 2>/dev/null && kill "$EMU_PID" 2>/dev/null || true
@@ -21,25 +28,31 @@ cleanup() {
 }
 trap cleanup EXIT
 
-APP_VERSION="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, '$REPO_ROOT/scripts'); import parse_config; print(parse_config.read_pubspec_version(Path('$REPO_ROOT')))")"
-BUILD_DATE="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, '$REPO_ROOT/scripts'); import parse_config; print(parse_config.read_build_date(Path('$REPO_ROOT')))")"
-GIT_SHA="$(python3 -c "from pathlib import Path; import sys; sys.path.insert(0, '$REPO_ROOT/scripts'); import parse_config; print(parse_config.read_git_sha(Path('$REPO_ROOT')))")"
+# Clean demo defaults for the screenshots: never the real config.
+if [[ -f "$ASSET" ]]; then cp "$ASSET" "$ASSET_BACKUP"; fi
+cat > "$TMP_DIR/demo-config.toml" <<EOF
+[device]
+folder = "my-phone"
+
+[[destinations]]
+type = "smb_nas"
+name = "NAS"
+enabled = true
+host = "192.168.1.100"
+port = 445
+share = "safe"
+base_path = "local/phone"
+username = "backup-user"
+password = "demo-pass"
+domain = ""
+EOF
+python3 "$REPO_ROOT/scripts/parse_config.py" --config "$TMP_DIR/demo-config.toml" >/dev/null
 
 # Build APK BEFORE starting emulator so Gradle CPU load doesn't trigger System UI ANR.
 if [[ "${SKIP_BUILD:-0}" != "1" || ! -f "$APK_PATH" ]]; then
-  echo "==> Building screenshot APK (v$APP_VERSION • $BUILD_DATE • $GIT_SHA) with clean demo SMB defaults..."
-  cd "$REPO_ROOT/mobile"
-  flutter build apk --debug --target-platform=android-x64 \
-    --dart-define=UBACK_SMB_HOST=192.168.1.100 \
-    --dart-define=UBACK_SMB_PORT=445 \
-    --dart-define=UBACK_SMB_SHARE=safe \
-    --dart-define=UBACK_SMB_BASE_PATH=local/phone \
-    --dart-define=UBACK_SMB_USERNAME=backup-user \
-    --dart-define=UBACK_SMB_PASSWORD=demo-pass \
-    --dart-define=UBACK_E2E_DEVICE_OVERRIDE=my-phone \
-    --dart-define=UBACK_APP_VERSION="$APP_VERSION" \
-    --dart-define=UBACK_BUILD_DATE="$BUILD_DATE" \
-    --dart-define=UBACK_GIT_SHA="$GIT_SHA"
+  echo "==> Building screenshot APK with clean demo SMB defaults..."
+  cd "$REPO_ROOT/android"
+  ./gradlew assembleDebug
 fi
 
 EMU_SERIAL="$(adb devices | awk 'NR>1 && $2=="device" && $1 ~ /^emulator-/ {print $1; exit}')"
@@ -65,8 +78,8 @@ done
 adb -s "$EMU_SERIAL" shell input keyevent 82 >/dev/null 2>&1 || true
 sleep 3
 
-adb -s "$EMU_SERIAL" shell pm clear "$PKG" >/dev/null 2>&1 || true
 adb -s "$EMU_SERIAL" install -r "$APK_PATH"
+adb -s "$EMU_SERIAL" shell pm clear "$PKG" >/dev/null 2>&1 || true
 adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES >/dev/null 2>&1 || true
 adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO >/dev/null 2>&1 || true
 adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_MEDIA_AUDIO >/dev/null 2>&1 || true

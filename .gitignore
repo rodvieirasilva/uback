@@ -1,16 +1,16 @@
 # Local secrets / compile-time defaults (NEVER commit)
 config.toml
 *.local.toml
+configs/
 .env
 .env.*
-dart_defines.json
-mobile/dart_defines.json
+android/src/main/assets/uback-defaults.json
 dist-local/
 .tmp_build/
 .tmp_test/
 
 # Optional rclone engine binary (fetched by scripts/fetch_rclone.sh, never committed)
-mobile/android/app/src/main/jniLibs/arm64-v8a/librclone.so
+android/src/main/jniLibs/arm64-v8a/librclone.so
 
 # OS / Editor / Python cache
 .DS_Store
@@ -22,7 +22,7 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 
-# Flutter / Dart / Android (in /mobile or root)
+# Flutter / Dart / Android (in /android or root)
 .dart_tool/
 .packages
 build/
@@ -39,3 +39,5 @@ coverage/
 **/*.keystore
 **/*.apk
 **/*.aab
+
+old/

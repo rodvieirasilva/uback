@@ -121,6 +121,7 @@ def main() -> int:
             serial,
             resource_id="open_settings_btn",
             content_desc="Settings",
+            text_contains="Settings",
             timeout_sec=60.0,
         )
         time.sleep(0.8)

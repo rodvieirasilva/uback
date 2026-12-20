@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug-only manifest: extra hooks that never ship in release. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <application>
+        <!-- Debug-only hook for deterministic scheduled-run E2E tests:
+             adb shell am broadcast -a uback.rodvieirasilva.github.io.RUN_SCHEDULE -->
+        <receiver
+            android:name=".schedule.ScheduleDebugReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="uback.rodvieirasilva.github.io.RUN_SCHEDULE" />
+                <action android:name="uback.rodvieirasilva.github.io.CANCEL_SCHEDULE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

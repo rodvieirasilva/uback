@@ -1,5 +1,8 @@
 # UBack Mobile App Specification
 
+> **Status note:** historical product specification from the Flutter era. The current app is the native Kotlin app described in `README.md` and `docs/SOURCES.md`.
+
+
 This document outlines the architecture and feature requirements for the **UBack (Ultimate Backup)** mobile application.
 
 ---
@@ -7,7 +10,7 @@ This document outlines the architecture and feature requirements for the **UBack
 ## 1. App Overview
 - **Framework**: Flutter (latest stable, Dart null-safety).
 - **Target Platform**: Android (Mobile).
-- **Project Location**: `/mobile` directory inside the `uback` repository (managed with `mise` at the repository root).
+- **Project Location**: `/android` directory inside the `uback` repository (managed with `mise` at the repository root).
 - **Package Name**: `uback.rodvieirasilva.github.io` (kept modular/configurable for easy future renaming).
 - **Initial Scope (Phase 1)**: **Camera and Screenshots (Images and Videos) only**. WhatsApp and other sources (Documents, SMS, etc.) are deferred to future phases; the architecture remains extensible via abstract interfaces.
 - **Primary Goal**: Reliably copy or move thousands of Camera and Screenshots photos and videos from the phone's internal storage to a remote NAS share (`{base_path}/{device_name}/{source}/{YYYY}/{MM}/{filename}`, e.g., `N:\safe\local\phone\{device_name}\camera\2025\04\...`, `...\screenshots\...`) over **SMB**, with strict post-transfer verification.

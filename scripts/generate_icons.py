@@ -89,17 +89,13 @@ def main() -> int:
     src_path = Path(sys.argv[1])
     img = Image.open(src_path).convert("RGBA")
 
-    # 1. Docs & Flutter assets (512x512 rounded PNG)
+    # 1. Docs icon (512x512 rounded PNG)
     docs_logo = repo_root / "docs" / "logo.png"
     docs_logo.parent.mkdir(parents=True, exist_ok=True)
     make_rounded_icon(img, 512).save(docs_logo, format="PNG", optimize=True)
 
-    flutter_logo = repo_root / "mobile" / "assets" / "icon" / "uback_logo.png"
-    flutter_logo.parent.mkdir(parents=True, exist_ok=True)
-    make_rounded_icon(img, 256).save(flutter_logo, format="PNG", optimize=True)
-
     # 2. Android mipmap launcher icons (full-bleed square for adaptive masks + crisp legacy rounded)
-    res_dir = repo_root / "mobile" / "android" / "app" / "src" / "main" / "res"
+    res_dir = repo_root / "android" / "src" / "main" / "res"
     for folder, px in ANDROID_MIPMAPS.items():
         out_dir = res_dir / folder
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -130,7 +126,7 @@ def main() -> int:
     (values_dir / "colors.xml").write_text(COLORS_XML, encoding="utf-8")
 
     print(
-        "Generated docs/logo.png, mobile/assets/icon/uback_logo.png, "
+        "Generated docs/logo.png, android/assets/icon/uback_logo.png, "
         f"{len(ANDROID_MIPMAPS)} legacy mipmaps and {len(ADAPTIVE_MIPMAPS)} adaptive icon layers."
     )
     return 0

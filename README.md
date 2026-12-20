@@ -101,11 +101,11 @@ Under **Media Sources → WhatsApp** (and **WhatsApp Business**), UBack supports
   # Saves dist-local/uback-vX.Y.Z-myphone.apk (gitignored) and copies to /sdcard/Download/
   ```
 
-## Telegram Messages (`UBACK_ENABLE_TELEGRAM`)
+## Telegram Messages
 
 Unlike WhatsApp, **Telegram** stores its local message database (`cache4.db`) inside private app storage (`/data/data/org.telegram.messenger/files/`), which Android blocks other apps from reading without root.
 
-- **Option A — Incremental Telegram Sync (`UBACK_ENABLE_TELEGRAM`, enabled by default)**:
+- **Option A — Incremental Telegram Sync (always supported; active once credentials are configured)**:
   1. **Get your Telegram `api_id` and `api_hash`** *(Note: you do **not** need a `@BotFather` bot — bots cannot read your personal 1-on-1 chat history; you need a Telegram Client API app)*:
      - Open [https://my.telegram.org](https://my.telegram.org) and sign in with your phone number + confirmation code.
      - Click **API development tools** and create a new application (any app title/short name, e.g. `UBack`, Platform: `Android`).
@@ -119,7 +119,7 @@ Unlike WhatsApp, **Telegram** stores its local message database (`cache4.db`) in
      phone_number = "+5511999999999" # optional: pre-fills Connect Telegram
      password = ""                   # optional: pre-fills 2FA password
      ```
-     *(To exclude Telegram from a custom build, set `enabled = false` or `--dart-define=UBACK_ENABLE_TELEGRAM=false`.)*
+     *(To exclude Telegram from a custom build, set `[telegram].enabled = false`.)*
   3. **Connect & Enable in UBack**: Open **Settings → Connectors**, tap **Connect Telegram** (enter phone number, OTP code, and optional 2FA password), then enable **Media Sources → Telegram → Incremental Chat Deltas (.db)** (`telegram.deltas`).
   4. **What is exported**: All Main and Archived chats, complete message history on initial backfill and incremental deltas thereafter (`id > watermark`), written to self-contained SQLite `.db` files under `{device}/telegram/deltas/{YYYY}/{MM}/` with `users`, `chats`, and `messages` tables (including replies, forwards, edits, outgoing flag, and full media/poll/sticker/location/contact/call metadata).
   5. **Test Connectors, Multi-Destination SMB/S3 & Parallel SMB**: Settings includes dedicated **Test SMB / Test S3**, **Test WhatsApp**, and **Test Telegram** buttons, an **Add Destination** flow supporting multiple **SMB (Samba / Windows Share)** and **S3 / S3-Compatible** destinations (each with its own enable/disable toggle), and an optional **Parallel small-file transfer** switch for SMB (`<= 5 MB` files transferred concurrently).
@@ -154,23 +154,51 @@ Every enabled destination runs in order (the first enabled one is the primary). 
 The WhatsApp 64-digit key is **never** written into these files: it is injected at build time from
 `WHATSAPP_64DIGI_<device>` env vars (or `~/.credentials`).
 
+#### Layered config directory (`configs/`, also never committed)
+Instead of one file per phone, the config can be split per concern and merged at build time:
+```bash
+mise run config-phones-layered    # writes configs/base/ + configs/<phone>/ (gitignored, 0600)
+mise run build-phone rodrigos23fe # discovers configs/<phone>/ automatically
+```
+`configs/base/` holds what every phone shares and `configs/<phone>/` only the overrides
+(`00-device.toml`, `10-destination.toml`, `20-services.toml`, `30-schedule.toml`,
+`40-selections.toml`, `50-sources.toml`, `90-misc.toml`). Files are TOML or JSON and are merged
+in lexical order (later wins), so a phone directory only lists what differs from base.
+Merge and consumption are handled by `scripts/parse_config.py --configs configs --profile <phone>`;
+the single-file layout keeps working.
+
 ### 2c. Configurable Media Sources (`[sources]`)
 Almost every backup option is a folder with a path, so `[sources]` can describe the whole tree.
-Exporter kinds: `folder`, `file`, `whatsapp`, `telegram`, and `app` (any app-specific native source).
-Groups are declared once under `[sources.groups.<id>]` (nested through `parent`) and exporters
-reference them by id, so the config is a real tree instead of repeating group names on every leaf.
-Folder exporters can also set `root = true` for root-only paths (staged through `su` at backup
-time, e.g. `/data/adb` service data), `include_hidden = true` for dot-files like `.env`/`.ssh`,
-and `snapshot = false` to mirror a root path at a stable destination (incremental re-runs,
-e.g. a Maildir) instead of one timestamped folder per run.
-Omit `[sources]` to keep the built-in tree. See `config.example.toml` for the full schema.
+Two equivalent schemas are accepted:
+- **Providers (preferred):** `[[sources.providers]]` nodes with `id`, `type`
+  (`group`, `media`, `folder`, `root`, `whatsappdatabase`, `whatsappdatabasedelta`,
+  `telegramdatabase`, `contacts`, `sms`, `calllogs`), `parent` (any depth), `paths`,
+  `destination`, filters (`media_types`, `include`, `include_hidden`) and an optional
+  `[sources.providers.export]` formatter. Settings are global per key
+  (`[sources.settings.telegram]`), so declaring Telegram twice shows one API-key card.
+- **Exporters (legacy):** `folder`, `file`, `whatsapp`, `telegram` and `app` types under
+  `[[sources.exporters]]`, referencing groups declared with `[sources.groups.<id>]`.
+
+Folder sources can set `root = true` for root-only paths (staged through `su` at backup time,
+e.g. `/data/adb` service data), `include_hidden = true` for dot-files like `.env`/`.ssh`, and
+`snapshot = false` to mirror at a stable destination (incremental re-runs) instead of one
+timestamped folder per run.
+Omit `[sources]` to keep the built-in tree. See `config.example.toml` for the full schema and
+`docs/SOURCES.md` for the catalog design.
+
+### 2d. Runtime Settings Export / Import
+**Settings → CONFIGURATION** writes or reads `uback-config.json` in
+`Android/data/uback.rodvieirasilva.github.io/files/` (reachable over USB or a file manager).
+The file carries the destination (host, share, path, user), enabled sources, custom folders
+and saved selections. Secrets are written as a marker only and stay in the Android Keystore,
+so after a factory reset re-enter the NAS password and WhatsApp key in Settings.
 
 ### 3. Common Tasks
 ```bash
-mise run analyze         # Flutter static analysis
-mise run test            # Dart unit & widget tests
+mise run analyze         # Compile the Kotlin app (static check)
+mise run test            # Android JVM unit tests
 mise run test-scripts    # Python unit tests for config/build scripts
-mise run coverage        # Run unit/widget tests and enforce >= 80% Dart line coverage
+mise run coverage        # Unit tests + JaCoCo coverage gate
 mise run test-e2e        # Full Android Emulator E2E tests against a real local SMB2 server
 mise run screenshots     # Refresh Dark & Light screenshots in docs/screenshots/
 mise run release-check   # Run analyze + unit/widget + Emulator E2E tests
@@ -192,8 +220,10 @@ gallery preset (`gallery`, `gallery + chats`, current selection, or custom).
 ## Project Layout
 - `docs/RELEASE.md` — Version bump, screenshot refresh, and release checklist
 - `docs/SCHEDULING.md` — Scheduled backups & gallery auto-sync design plan
+- `docs/SOURCES.md` — Data-driven source catalog and config design
+- `docs/MIGRATION_TO_KOTLIN.md` — Phased plan to the Android-native Kotlin app
 - `docs/logo.png` & `docs/screenshots/` — App icon and Dark/Light UI screenshots
-- `mise.toml` — Tooling versions (`java`, `flutter`, Android SDK env) and automation tasks
-- `config.example.toml` — Template for gitignored `config.toml` / `config.<phone>.local.toml`
+- `mise.toml` — Tooling versions (`java`, Android SDK env) and automation tasks
+- `config.example.toml` — Template for gitignored `config.toml` / `config.<phone>.local.toml` / `configs/`
 - `scripts/` — Build, config-injection, icon generation, screenshot capture, ADB deployment, and Emulator E2E scripts
-- `mobile/` — Flutter Android application + native Kotlin `smbj` engine & Foreground Service
+- `android/` — Native Android application: Kotlin + Jetpack Compose UI, `smbj` engine, Foreground Service and WorkManager scheduler

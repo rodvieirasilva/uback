@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   analyze-and-test:
-    name: Analyze & Unit/Widget Tests
+    name: Analyze & Unit Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,14 +23,10 @@ jobs:
           install: true
           cache: true
 
-      - name: Install Flutter dependencies
-        working-directory: mobile
-        run: mise exec -- flutter pub get
-
       - name: Static analysis
         run: mise run analyze
 
-      - name: Unit & widget tests (with >= 80% coverage gate)
+      - name: Unit tests (with coverage gate)
         run: mise run coverage
 
   build-apk:
@@ -60,7 +56,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: uback-release-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          path: android/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
   emulator-e2e:
@@ -93,10 +89,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run full Android Emulator E2E & Chaos Suite
+      - name: Run instrumented E2E & Chaos suite
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 35
           target: default
           arch: x86_64
           profile: pixel_6

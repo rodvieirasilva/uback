@@ -20,13 +20,13 @@ fi
 echo "==> Target device: $DEVICE_ID"
 python3 "$REPO_ROOT/scripts/parse_config.py"
 
-cd "$REPO_ROOT/mobile"
+cd "$REPO_ROOT/android"
 if [[ "$BUILD_MODE" == "release" ]]; then
-  flutter build apk --release --dart-define-from-file=dart_defines.json
-  APK_PATH="$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-release.apk"
+  ./gradlew assembleRelease
+  APK_PATH="$REPO_ROOT/android/build/outputs/apk/release/app-release.apk"
 else
-  flutter build apk --debug --dart-define-from-file=dart_defines.json
-  APK_PATH="$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-debug.apk"
+  ./gradlew assembleDebug
+  APK_PATH="$REPO_ROOT/android/build/outputs/apk/debug/app-debug.apk"
 fi
 
 echo "==> Installing $APK_PATH to $DEVICE_ID..."
