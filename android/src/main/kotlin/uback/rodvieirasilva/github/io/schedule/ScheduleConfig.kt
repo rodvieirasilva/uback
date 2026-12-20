@@ -246,6 +246,8 @@ private fun customFolderFromJson(obj: JSONObject): CustomFolderSpec? = CustomFol
         "includeHidden" to obj.optBoolean("includeHidden", false),
         "snapshot" to obj.optBoolean("snapshot", true),
         "fileSource" to obj.optBoolean("fileSource", false),
+        "formatter" to obj.optString("formatter"),
+        "template" to obj.optString("template"),
     ),
 )
 
@@ -259,6 +261,8 @@ private fun CustomFolderSpec.toJson(): JSONObject = JSONObject()
     .put("includeHidden", includeHidden)
     .put("snapshot", snapshot)
     .put("fileSource", fileSource)
+    .put("formatter", formatter)
+    .put("template", template)
 
 /** Accepted rclone read-back scopes: this run's files, the whole tree, or none. */
 internal val RCLONE_VERIFY_VALUES = setOf("files", "folder", "none")

@@ -27,6 +27,13 @@ data class CustomFolderSpec(
     val snapshot: Boolean = true,
     /** Single-file exporter: [relativePath] is its parent and only the file is staged. */
     val fileSource: Boolean = false,
+    /**
+     * Destination layout: `date` (default media YYYY/MM), `mirror`, `snapshot`,
+     * `flat` or `template`. See [uback.rodvieirasilva.github.io.transfer.RemoteFormatter].
+     */
+    val formatter: String = "",
+    /** Used when [formatter] is `template`, e.g. `{destination}/{name}`. */
+    val template: String = "",
 ) {
     val normalizedRelativePath: String = relativePath
         .replace('\\', '/')
@@ -100,6 +107,8 @@ data class CustomFolderSpec(
                 includeHidden = map["includeHidden"] == true,
                 snapshot = map["snapshot"] != false,
                 fileSource = map["fileSource"] == true,
+                formatter = (map["formatter"] as? String)?.trim()?.lowercase().orEmpty(),
+                template = (map["template"] as? String)?.trim().orEmpty(),
             )
         }
     }

@@ -1,5 +1,7 @@
 package uback.rodvieirasilva.github.io.discovery
 
+import uback.rodvieirasilva.github.io.transfer.RemoteFormatter
+
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -17,6 +19,10 @@ import uback.rodvieirasilva.github.io.root.RootStaging
 
 /** Direct filesystem scan (including root-only folders). Used by [MediaDiscovery]. */
 internal object DirectScan {
+    private val yearFormat = java.text.SimpleDateFormat("yyyy", java.util.Locale.US)
+    private val monthFormat = java.text.SimpleDateFormat("MM", java.util.Locale.US)
+    private val dayFormat = java.text.SimpleDateFormat("dd", java.util.Locale.US)
+
 
     fun scanDirectRoots(
         enabledSources: Set<String>,
@@ -44,6 +50,7 @@ internal object DirectScan {
                 val stagedRoot = stagedRoots.firstOrNull {
                     file.absolutePath.startsWith("$it${File.separator}")
                 }
+                val spec = customFolders.firstOrNull { it.id == classified.sourceId }
                 val remoteDirRel = when {
                     stagedRoot != null -> {
                         val parent = file.parentFile?.absolutePath.orEmpty()
@@ -54,7 +61,6 @@ internal object DirectScan {
                                     .replace(File.separatorChar, '/')
                             else -> ""
                         }
-                        val spec = customFolders.firstOrNull { it.id == classified.sourceId }
                         RootStaging.sourceDir(
                             remoteSubpath = classified.remoteSubpath,
                             stamp = runStamp,
@@ -62,6 +68,23 @@ internal object DirectScan {
                             snapshot = spec?.snapshot != false,
                         )
                     }
+                    // Explicit layout from the source config (template/mirror/...).
+                    spec != null && spec.formatter.isNotEmpty() ->
+                        RemoteFormatter.resolve(
+                            formatter = spec.formatter,
+                            template = spec.template,
+                            destination = classified.remoteSubpath,
+                            relativeDir = relativeDirOf(root, file),
+                            stamp = runStamp,
+                            tokens = mapOf(
+                                "source_id" to classified.sourceId,
+                                "name" to file.name,
+                                "ext" to file.extension,
+                                "yyyy" to yearFormat.format(java.util.Date(createdAtMs)),
+                                "MM" to monthFormat.format(java.util.Date(createdAtMs)),
+                                "dd" to dayFormat.format(java.util.Date(createdAtMs)),
+                            ),
+                        )
                     // Chat databases & backups are snapshots too (no media YYYY/MM layout).
                     classified.sourceId.endsWith(".databases") ||
                         classified.sourceId.endsWith(".backups") ->
@@ -87,6 +110,18 @@ internal object DirectScan {
                     ),
                 )
             }
+        }
+    }
+
+    /** Path of [file] relative to the walked [root] (empty at the root itself). */
+    private fun relativeDirOf(root: File, file: File): String {
+        val parent = file.parentFile?.absolutePath.orEmpty()
+        val rootPath = root.absolutePath
+        return when {
+            parent == rootPath -> ""
+            parent.startsWith("$rootPath${File.separator}") ->
+                parent.removePrefix("$rootPath${File.separator}").replace(File.separatorChar, '/')
+            else -> ""
         }
     }
 

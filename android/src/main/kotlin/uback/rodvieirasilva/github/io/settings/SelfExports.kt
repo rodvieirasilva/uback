@@ -24,12 +24,16 @@ object SelfExports {
             relativePath = exportDir(context).absolutePath,
             remoteSubpath = ".uback/config",
             includePatterns = listOf(CONFIG_FILE),
+            // Stable path: no YYYY/MM under the config folder.
+            formatter = "template",
+            template = "{destination}/{name}",
         ),
         CustomFolderSpec(
             id = LOGS_ID,
             relativePath = logDir(context).absolutePath,
             remoteSubpath = ".uback/logs",
             includePatterns = listOf("*.log"),
+            formatter = "mirror",
         ),
     )
 

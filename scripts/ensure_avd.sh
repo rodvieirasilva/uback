@@ -2,7 +2,7 @@
 set -euo pipefail
 
 AVD_NAME="${UBACK_AVD_NAME:-uback_test_avd}"
-SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
+SYSTEM_IMAGE="${UBACK_SYSTEM_IMAGE:-system-images;android-35;google_apis;x86_64}"
 
 if ! avdmanager list avd -c | grep -qx "$AVD_NAME"; then
   echo "==> Creating AVD '$AVD_NAME' ($SYSTEM_IMAGE)..."
