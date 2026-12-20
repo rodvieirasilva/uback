@@ -217,5 +217,6 @@ internal object BuiltInSources {
         SourceGroup("editors", "Photo Editors & Social"),
         SourceGroup("downloads", "Downloads"),
         SourceGroup("snapshots", "Device Snapshots"),
+        SourceGroup("uback", "Self-export"),
     )
 }

@@ -36,6 +36,7 @@ import uback.rodvieirasilva.github.io.discovery.SourceTreeConfig
 import uback.rodvieirasilva.github.io.chat.telegram.TelegramConnectController
 import uback.rodvieirasilva.github.io.schedule.ScheduleController
 import uback.rodvieirasilva.github.io.settings.AppPreferences
+import uback.rodvieirasilva.github.io.settings.SelfExports
 import uback.rodvieirasilva.github.io.settings.AppState
 
 private val Navy = Color(0xFF1B3A6B)

@@ -109,10 +109,11 @@ ensure_emulator() {
     fi
     sleep 2
   done
-  # The guest network can come up after boot_completed: wait until the host
-  # gateway (10.0.2.2) answers, otherwise SMB/S3 tests fail with ENETUNREACH.
-  for _ in $(seq 1 30); do
-    if adb -s "$EMU_SERIAL" shell "ping -c 1 -W 1 10.0.2.2" >/dev/null 2>&1; then
+  # The guest network can come up after boot_completed: wait until it has an
+  # IPv4 default route, otherwise SMB/S3 tests fail with ENETUNREACH (Java then
+  # tries an IPv6 socket with no route).
+  for _ in $(seq 1 60); do
+    if adb -s "$EMU_SERIAL" shell "ip -4 route | grep -q '^default'" >/dev/null 2>&1; then
       break
     fi
     sleep 2

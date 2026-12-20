@@ -3,6 +3,7 @@ package uback.rodvieirasilva.github.io
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
+import uback.rodvieirasilva.github.io.settings.SelfExports
 import uback.rodvieirasilva.github.io.root.RootStaging
 
 /**
@@ -23,6 +24,8 @@ class UbackApplication : Application() {
             )
         }
         CrashReporter.install(this)
+        // Persisted run logs (redacted) feed the `uback.logs` backup source.
+        runCatching { UbackLog.attachFileSink(SelfExports.logDir(this)) }
         // A killed run leaves its staged root copies behind: sweep them at start.
         // No run can be active before onCreate, so this never deletes live data.
         runCatching { RootStaging.clear(this) }

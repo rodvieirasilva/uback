@@ -8,8 +8,8 @@ import java.io.File
  * managers). Export is atomic; import validates through [SettingsTransfer].
  */
 class SettingsFiles(context: Context) {
-    private val root: File = context.getExternalFilesDir(null) ?: context.filesDir
-    private val file: File get() = File(root, FILE_NAME)
+    private val dir: File = SelfExports.exportDir(context)
+    private val file: File get() = File(dir, FILE_NAME)
 
     fun path(): String = file.absolutePath
 

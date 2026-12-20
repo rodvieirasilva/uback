@@ -1,5 +1,8 @@
 package uback.rodvieirasilva.github.io
 
+import uback.rodvieirasilva.github.io.settings.AppPreferences
+import uback.rodvieirasilva.github.io.settings.SelfExports
+
 import android.os.Bundle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -265,6 +268,20 @@ class BackupEngineE2eTest {
         assertTrue("expected a real upload", !outcome.skipped)
         assertTrue("expected bytes transferred", outcome.bytesTransferred > 0)
         assertTrue("expected a sha256", outcome.sha256.isNotEmpty())
+    }
+
+    @Test
+    fun selfExportsAreDiscoverable() {
+        UbackLog.attachFileSink(SelfExports.logDir(context))
+        UbackLog.w("UBackE2E", "self export marker")
+        assertTrue(
+            "config export not written",
+            SelfExports.writeConfig(context, AppPreferences(context).load()) != null,
+        )
+
+        val stats = MediaDiscovery.getSourceStats(context, SelfExports.specs(context), whatsappKey)
+        assertEquals(1L, count(stats, SelfExports.CONFIG_ID))
+        assertTrue("no run log discovered", count(stats, SelfExports.LOGS_ID) >= 1L)
     }
 
     @Test

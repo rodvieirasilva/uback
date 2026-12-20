@@ -18,6 +18,7 @@ import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.transfer.destinationType
 import uback.rodvieirasilva.github.io.settings.AppState
 import uback.rodvieirasilva.github.io.settings.DeviceFolder
+import uback.rodvieirasilva.github.io.settings.SelfExports
 
 /**
  * Native replacement for the old Dart BackupController: estimates source
@@ -47,7 +48,7 @@ class BackupRunner(
         try {
             val state = prefs.load()
             val key = state.whatsappKey.ifBlank { null }
-            val folders = state.customFolders.map { it.toSpec() }
+            val folders = state.customFolders.map { it.toSpec() } + SelfExports.specs(context)
             stats.value = withContext(Dispatchers.IO) {
                 MediaDiscovery.getSourceStats(context, folders, key)
             }
@@ -67,12 +68,13 @@ class BackupRunner(
             message.value = "Set the destination first"
             return@withContext false
         }
+        SelfExports.writeConfig(context, state)
         val limit = BackupLimit.from(state.limitType, state.limitValue)
         val items = BackupPlanner.plan(
             MediaDiscovery.discover(
                 context = context,
                 enabledSources = enabledSources(state),
-                customFolders = state.customFolders.map { it.toSpec() },
+                customFolders = state.customFolders.map { it.toSpec() } + SelfExports.specs(context),
                 perSourceLimit = limit?.maxFiles,
                 whatsappKey = state.whatsappKey.ifBlank { null },
             ),
