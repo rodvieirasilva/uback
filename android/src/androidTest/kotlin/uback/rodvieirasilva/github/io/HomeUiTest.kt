@@ -68,7 +68,8 @@ class HomeUiTest {
         val wifi = TestKeys.WIFI_ONLY
         compose.onNodeWithTag(wifi).performScrollTo().assertIsOn().performClick().assertIsOff()
         compose.onNodeWithTag(wifi).performClick().assertIsOn()
-        compose.onNodeWithText("BACKUP HISTORY").performScrollTo().assertExists()
+        compose.onNodeWithText("Logs").performClick()
+        compose.onNodeWithText("BACKUP HISTORY").assertExists()
     }
 
     @Test

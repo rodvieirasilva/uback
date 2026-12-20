@@ -15,8 +15,15 @@ its own UBack.
   `gradlew`); the Flutter host and `pubspec.yaml` are gone.
 - **Native UI:** `MainActivity` (permissions plumbing) + Compose Material 3
   screens (`ui/`): Backup (source tree, stats, mode, limit, start/pause/stop,
-  progress) and Settings (SMB/S3 destination, WhatsApp key, device folder,
-  permissions).
+  progress), Logs (execution history) and Settings. Sections that the
+  configuration does not declare (Telegram, WhatsApp, snapshot families) are
+  hidden instead of showing empty controls.
+- **Design system:** `ui/theme/UbackTheme` owns the brand palette, spacing and
+  shape tokens, and `ui/components` the shared widgets (`SectionCard`,
+  `SectionHeader`, `SettingRow`, `SwitchRow`, `ActionRow`, `StatRow`,
+  `EmptyState`). Screens compose those instead of ad-hoc rows and paddings.
+- **Progress:** a second per-file progress bar appears when the current file
+  takes longer than 5 s, matching the old app.
 - **Native orchestration:** `backup/BackupRunner` estimates stats, discovers
   items and drives `BackupForegroundService`; `backup/SourceTreeBuilder` renders
   the catalog.
@@ -66,7 +73,9 @@ its own UBack.
   (Compose screens). `scripts/e2e_emulator.sh` seeds media, runs the local SMB2
   server, builds, installs and executes them on the emulator only.
 - **Tooling:** `mise.toml` is Gradle-based; JaCoCo coverage; CI builds with
-  Gradle and runs the instrumented E2E on an emulator.
+  Gradle and runs the instrumented E2E on an emulator. `ConfigProfilesTest`
+  loads the local (gitignored) motog8power layered and flat configs through the
+  real parser and skips when they are absent, so no credentials reach git.
 
 ## Remaining gaps (tracked)
 

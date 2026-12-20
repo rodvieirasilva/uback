@@ -10,15 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import uback.rodvieirasilva.github.io.ui.components.SectionHeader
 
-/** One hierarchy for all card headers: small, primary-colored, uppercase. */
+/** Kept as the short call-site name; the style lives in [SectionHeader]. */
 @Composable
 internal fun SectionLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
+    SectionHeader(text)
 }
 
 @Composable
@@ -37,6 +34,7 @@ internal fun Field(
         label = { Text(label) },
         singleLine = true,
         modifier = modifier,
+        shape = MaterialTheme.shapes.small,
         keyboardOptions = if (numeric) {
             KeyboardOptions(keyboardType = KeyboardType.Number)
         } else {

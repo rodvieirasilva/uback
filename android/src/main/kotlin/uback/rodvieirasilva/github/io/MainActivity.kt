@@ -25,7 +25,6 @@ import uback.rodvieirasilva.github.io.platform.FolderPickOutcome
 import uback.rodvieirasilva.github.io.platform.FolderPickerHelper
 import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.ui.UBackApp
-import uback.rodvieirasilva.github.io.ui.UBackTheme
 
 /**
  * The single native entry point. It only does Android plumbing (permissions,
@@ -66,26 +65,24 @@ class MainActivity : ComponentActivity() {
         }
         permissionState.value = currentPermissionState()
         setContent {
-            UBackTheme {
-                val stateHolder = remember { mutableStateOf(prefs.load()) }
-                val permissions by permissionState.collectAsState()
-                UBackApp(
-                    state = stateHolder.value,
-                    onStateChange = { updated ->
-                        stateHolder.value = updated
-                        prefs.save(updated)
-                    },
-                    runner = runner,
-                    permissions = permissions,
-                    onRequestPermissions = ::requestRuntimePermissions,
-                    onOpenAllFiles = ::openAllFilesSettings,
-                    onPickFolder = { callback ->
-                        folderCallback = callback
-                        pickFolder.launch(null)
-                    },
-                    versionLabel = prefs.versionLabel,
-                )
-            }
+            val stateHolder = remember { mutableStateOf(prefs.load()) }
+            val permissions by permissionState.collectAsState()
+            UBackApp(
+                state = stateHolder.value,
+                onStateChange = { updated ->
+                    stateHolder.value = updated
+                    prefs.save(updated)
+                },
+                runner = runner,
+                permissions = permissions,
+                onRequestPermissions = ::requestRuntimePermissions,
+                onOpenAllFiles = ::openAllFilesSettings,
+                onPickFolder = { callback ->
+                    folderCallback = callback
+                    pickFolder.launch(null)
+                },
+                versionLabel = prefs.versionLabel,
+            )
         }
     }
 

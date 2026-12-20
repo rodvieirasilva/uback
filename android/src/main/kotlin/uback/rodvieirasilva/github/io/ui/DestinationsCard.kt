@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,6 +30,7 @@ import uback.rodvieirasilva.github.io.settings.DestinationSettings
 import uback.rodvieirasilva.github.io.settings.DestinationStore
 import uback.rodvieirasilva.github.io.transfer.destinationType
 import uback.rodvieirasilva.github.io.transfer.destinationTypes
+import uback.rodvieirasilva.github.io.ui.components.SectionCard
 
 /**
  * Destination list: every enabled entry receives the same backup, in order.
@@ -41,38 +41,33 @@ internal fun DestinationsCard(
     destinations: List<DestinationSettings>,
     onChange: (List<DestinationSettings>) -> Unit,
 ) {
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("DESTINATIONS")
-            Text(
-                "Every enabled destination receives the same backup, in order. In crop mode " +
-                    "local files are deleted only after the last destination is verified.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            destinations.forEachIndexed { index, dest ->
-                if (index > 0) HorizontalDivider()
-                DestinationEditor(
-                    dest = dest,
-                    canRemove = destinations.size > 1,
-                    onChange = { updated ->
-                        onChange(destinations.map { if (it.id == dest.id) updated else it })
-                    },
-                    onRemove = { onChange(destinations.filter { it.id != dest.id }) },
-                )
-            }
-            OutlinedButton(
-                onClick = {
-                    val name = "Destination ${destinations.size + 1}"
-                    val newDest = DestinationSettings(
-                        id = DestinationStore.nextId(destinations, name),
-                        name = name,
-                    )
-                    onChange(destinations + newDest)
+    SectionCard(
+        title = "DESTINATIONS",
+        subtitle = "Every enabled destination receives the same backup, in order. In crop " +
+            "mode local files are deleted only after the last destination is verified.",
+    ) {
+        destinations.forEachIndexed { index, dest ->
+            if (index > 0) HorizontalDivider()
+            DestinationEditor(
+                dest = dest,
+                canRemove = destinations.size > 1,
+                onChange = { updated ->
+                    onChange(destinations.map { if (it.id == dest.id) updated else it })
                 },
-                modifier = Modifier.testTag(TestKeys.ADD_DESTINATION),
-            ) { Text("Add destination") }
+                onRemove = { onChange(destinations.filter { it.id != dest.id }) },
+            )
         }
+        OutlinedButton(
+            onClick = {
+                val name = "Destination ${destinations.size + 1}"
+                val newDest = DestinationSettings(
+                    id = DestinationStore.nextId(destinations, name),
+                    name = name,
+                )
+                onChange(destinations + newDest)
+            },
+            modifier = Modifier.testTag(TestKeys.ADD_DESTINATION),
+        ) { Text("Add destination") }
     }
 }
 

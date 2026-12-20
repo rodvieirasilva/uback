@@ -21,6 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import uback.rodvieirasilva.github.io.chat.telegram.TelegramAuthStep
 import uback.rodvieirasilva.github.io.chat.telegram.TelegramConnectController
+import uback.rodvieirasilva.github.io.ui.components.ErrorText
+import uback.rodvieirasilva.github.io.ui.components.InfoText
+import uback.rodvieirasilva.github.io.ui.components.SectionCard
 
 /** Telegram login card: credentials -> phone -> code -> 2FA -> ready. */
 @Composable
@@ -30,10 +33,8 @@ internal fun TelegramCard(controller: TelegramConnectController, scope: Coroutin
     val apiId by controller.apiId.collectAsState()
     val step = TelegramAuthStep.from(state)
 
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("TELEGRAM")
-            Text("State: $state", style = MaterialTheme.typography.bodySmall)
+    SectionCard(title = "TELEGRAM") {
+            InfoText("State: $state")
             when (step) {
                 TelegramAuthStep.CREDENTIALS -> {
                     Field("API id", apiId, onChange = { controller.apiId.value = it })
@@ -79,13 +80,6 @@ internal fun TelegramCard(controller: TelegramConnectController, scope: Coroutin
                     onClick = { scope.launch { controller.refresh() } },
                 ) { Text("Refresh") }
             }
-            message?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
+            message?.let { ErrorText(it) }
     }
 }

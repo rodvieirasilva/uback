@@ -67,6 +67,11 @@ class AppPreferences(context: Context) {
     /** The shipped `[sources]` tree (JSON), if the build injected one. */
     val shippedSourceTree: String get() = defaults["UBACK_SOURCE_TREE"] ?: ""
 
+    /** Compile-time automation defaults from `[schedule]` in config.toml. */
+    val homeSsidDefault: String get() = defaults["UBACK_HOME_SSID"] ?: ""
+    val wifiOnlyDefault: Boolean
+        get() = defaults["UBACK_SCHEDULE_WIFI_ONLY"]?.toBooleanStrictOrNull() ?: true
+
     fun load(): AppState {
         return AppState(
             destinations = loadDestinations(),

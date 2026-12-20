@@ -24,7 +24,8 @@ class ScheduleController(
 
     suspend fun refresh() {
         withContext(Dispatchers.IO) {
-            ScheduleConfigStore.load(context)?.let { config ->
+            val config = ScheduleConfigStore.load(context)
+            if (config != null) {
                 enabled.value = config.enabled
                 if (config.schedules.isNotEmpty()) schedules.value = config.schedules
                 gates.value = AutomationGates(
@@ -33,6 +34,13 @@ class ScheduleController(
                     homeSsid = config.homeSsid.orEmpty(),
                     batteryFloorPercent = config.batteryFloorPercent,
                     galleryAutoSync = config.galleryAutoSync,
+                )
+            } else {
+                // Nothing saved yet: show the build's [schedule] defaults
+                // (home SSID, Wi-Fi only) instead of empty gates.
+                gates.value = AutomationGates(
+                    wifiOnly = prefs.wifiOnlyDefault,
+                    homeSsid = prefs.homeSsidDefault,
                 )
             }
             status.value = ScheduleWork.status(context)

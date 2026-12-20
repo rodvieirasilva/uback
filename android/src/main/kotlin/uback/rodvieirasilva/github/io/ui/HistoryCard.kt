@@ -1,10 +1,6 @@
 package uback.rodvieirasilva.github.io.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,12 +12,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uback.rodvieirasilva.github.io.formatBytes
 import uback.rodvieirasilva.github.io.transfer.RemoteStateSync
+import uback.rodvieirasilva.github.io.ui.components.InfoText
+import uback.rodvieirasilva.github.io.ui.components.SectionCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,16 +32,10 @@ internal fun HistoryCard() {
         history = withContext(Dispatchers.IO) { RemoteStateSync.history(context) }
     }
     val snapshot = history ?: return
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel("BACKUP HISTORY")
+    SectionCard(title = "BACKUP HISTORY") {
             if (snapshot.totalRuns == 0L) {
-                Text(
-                    "No runs recorded yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                return@Column
+                InfoText("No runs recorded yet.")
+                return@SectionCard
             }
             HistoryLine("Runs", "${snapshot.totalRuns} (${snapshot.successfulRuns} completed)")
             HistoryLine(
@@ -68,16 +58,9 @@ internal fun HistoryCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (record.sources.isNotEmpty()) {
-                    Text(
-                        record.sources.joinToString(", "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    InfoText(record.sources.joinToString(", "))
                 }
             }
-        }
     }
 }
 

@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,7 +17,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -51,6 +48,17 @@ import uback.rodvieirasilva.github.io.backup.SourcePresets
 import uback.rodvieirasilva.github.io.formatBytes
 import uback.rodvieirasilva.github.io.formatDuration
 import uback.rodvieirasilva.github.io.settings.AppState
+import uback.rodvieirasilva.github.io.ui.components.ActionRow
+import uback.rodvieirasilva.github.io.ui.components.EmptyState
+import uback.rodvieirasilva.github.io.ui.components.ErrorText
+import uback.rodvieirasilva.github.io.ui.components.InfoText
+import uback.rodvieirasilva.github.io.ui.components.ScreenColumn
+import uback.rodvieirasilva.github.io.ui.components.SectionCard
+import uback.rodvieirasilva.github.io.ui.components.StatRow
+import uback.rodvieirasilva.github.io.ui.theme.UbackSpacing
+
+/** A file that takes longer than this gets its own secondary progress bar. */
+private const val PER_FILE_BAR_DELAY_MS = 5_000L
 
 /** Two-pane on wide screens (tablets, foldables, landscape), one column otherwise. */
 @Composable
@@ -137,30 +145,26 @@ fun BackupScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= 720.dp) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(UbackSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(UbackSpacing.md),
             ) {
                 Column(
                     modifier = Modifier
                         .weight(1.2f)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(UbackSpacing.md),
                 ) { sources() }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(UbackSpacing.md),
                 ) { controls() }
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            ScreenColumn {
                 sources()
                 controls()
             }
@@ -183,74 +187,57 @@ private fun SourcesCard(
     onSelectAll: () -> Unit,
     onApplyPreset: (String) -> Unit,
 ) {
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-                    SectionLabel("MEDIA SOURCES")
-                }
-                Text(
-                    if (estimating) {
-                        "Estimating..."
-                    } else {
-                        "Selected: $selectedCount files • ${formatBytes(selectedBytes)}"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag(TestKeys.SOURCES_SELECTED),
-                )
-                IconButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag(TestKeys.REFRESH_ESTIMATE),
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh estimate")
-                }
-            }
-            if (tree.isEmpty()) {
-                Text(
-                    "No sources in this configuration.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SourceTreeView(
-                tree = tree,
-                enabled = state.enabledSources,
-                stats = stats,
-                expanded = expanded,
-                onToggle = { leaves, enable ->
-                    onStateChange(
-                        state.copy(
-                            enabledSources = if (enable) {
-                                state.enabledSources + leaves
-                            } else {
-                                state.enabledSources - leaves
-                            },
-                        ),
-                    )
-                },
-                onExpand = onToggleExpand,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+    SectionCard(
+        title = "MEDIA SOURCES",
+        subtitle = if (estimating) {
+            "Estimating..."
+        } else {
+            "Selected: $selectedCount files • ${formatBytes(selectedBytes)}"
+        },
+        headerTrailing = {
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.testTag(TestKeys.REFRESH_ESTIMATE),
             ) {
-                TextButton(
-                    onClick = { onApplyPreset(SourcePresets.GALLERY) },
-                    modifier = Modifier.testTag(TestKeys.PRESET_GALLERY),
-                ) { Text("Gallery") }
-                TextButton(
-                    onClick = { onApplyPreset(SourcePresets.GALLERY_CHATS) },
-                    modifier = Modifier.testTag(TestKeys.PRESET_GALLERY_CHATS),
-                ) { Text("Gallery + chats") }
-                TextButton(
-                    onClick = onSelectAll,
-                    modifier = Modifier.testTag(TestKeys.PRESET_EVERYTHING),
-                ) { Text("Everything") }
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh estimate")
             }
+        },
+    ) {
+        if (tree.isEmpty()) {
+            EmptyState("No sources in this configuration.")
+        }
+        SourceTreeView(
+            tree = tree,
+            enabled = state.enabledSources,
+            stats = stats,
+            expanded = expanded,
+            onToggle = { leaves, enable ->
+                onStateChange(
+                    state.copy(
+                        enabledSources = if (enable) {
+                            state.enabledSources + leaves
+                        } else {
+                            state.enabledSources - leaves
+                        },
+                    ),
+                )
+            },
+            onExpand = onToggleExpand,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ActionRow {
+            TextButton(
+                onClick = { onApplyPreset(SourcePresets.GALLERY) },
+                modifier = Modifier.testTag(TestKeys.PRESET_GALLERY),
+            ) { Text("Gallery") }
+            TextButton(
+                onClick = { onApplyPreset(SourcePresets.GALLERY_CHATS) },
+                modifier = Modifier.testTag(TestKeys.PRESET_GALLERY_CHATS),
+            ) { Text("Gallery + chats") }
+            TextButton(
+                onClick = onSelectAll,
+                modifier = Modifier.testTag(TestKeys.PRESET_EVERYTHING),
+            ) { Text("Everything") }
         }
     }
 }
@@ -268,139 +255,125 @@ private fun RunCard(
     onStop: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("RUN")
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+    SectionCard(title = "RUN") {
+        ActionRow {
+            FilterChip(
+                selected = state.mode == "copy",
+                onClick = { onStateChange(state.copy(mode = "copy")) },
+                label = { Text("Copy") },
+                modifier = Modifier.testTag(TestKeys.MODE_COPY),
+            )
+            FilterChip(
+                selected = state.mode == "crop",
+                onClick = { onStateChange(state.copy(mode = "crop")) },
+                label = { Text("Crop") },
+                modifier = Modifier.testTag(TestKeys.MODE_CROP),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+            )
+        }
+        ActionRow {
+            FilterChip(
+                selected = state.limitType == BackupLimit.TYPE_ALL,
+                onClick = { onStateChange(state.copy(limitType = BackupLimit.TYPE_ALL)) },
+                label = { Text("All") },
+            )
+            for (type in BackupLimit.types - BackupLimit.TYPE_ALL) {
                 FilterChip(
-                    selected = state.mode == "copy",
-                    onClick = { onStateChange(state.copy(mode = "copy")) },
-                    label = { Text("Copy") },
-                    modifier = Modifier.testTag(TestKeys.MODE_COPY),
-                )
-                FilterChip(
-                    selected = state.mode == "crop",
-                    onClick = { onStateChange(state.copy(mode = "crop")) },
-                    label = { Text("Crop") },
-                    modifier = Modifier.testTag(TestKeys.MODE_CROP),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ),
-                )
-            }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = state.limitType == BackupLimit.TYPE_ALL,
-                    onClick = { onStateChange(state.copy(limitType = BackupLimit.TYPE_ALL)) },
-                    label = { Text("All") },
-                )
-                for (type in BackupLimit.types - BackupLimit.TYPE_ALL) {
-                    FilterChip(
-                        selected = state.limitType == type,
-                        onClick = { onStateChange(state.copy(limitType = type)) },
-                        label = {
-                            Text(
-                                when (type) {
-                                    BackupLimit.TYPE_FILES -> "Files"
-                                    BackupLimit.TYPE_MEGABYTES -> "MB"
-                                    else -> "Days"
-                                },
-                            )
-                        },
-                    )
-                }
-            }
-            if (state.limitType != BackupLimit.TYPE_ALL) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = state.limitValue.toString(),
-                        onValueChange = { text ->
-                            text.toIntOrNull()?.let { onStateChange(state.copy(limitValue = it)) }
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .width(120.dp)
-                            .testTag(TestKeys.LIMIT_VALUE),
-                    )
-                    Text(
-                        BackupLimit.unit(state.limitType),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            if (running) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val paused = progress["state"] == "paused"
-                    OutlinedButton(onClick = { if (paused) onResume() else onPause() }) {
-                        Text(if (paused) "Resume" else "Pause")
-                    }
-                    OutlinedButton(onClick = onStop) { Text("Stop") }
-                }
-            } else {
-                var confirmCrop by remember { mutableStateOf(false) }
-                val crop = state.mode == "crop"
-                Button(
-                    onClick = { if (crop) confirmCrop = true else onStart() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(TestKeys.START_RUN),
-                    colors = if (crop) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
+                    selected = state.limitType == type,
+                    onClick = { onStateChange(state.copy(limitType = type)) },
+                    label = {
+                        Text(
+                            when (type) {
+                                BackupLimit.TYPE_FILES -> "Files"
+                                BackupLimit.TYPE_MEGABYTES -> "MB"
+                                else -> "Days"
+                            },
                         )
-                    } else {
-                        ButtonDefaults.buttonColors()
                     },
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (crop) "Start Crop Backup" else "Start Copy Backup")
-                }
-                if (confirmCrop) {
-                    AlertDialog(
-                        onDismissRequest = { confirmCrop = false },
-                        title = { Text("Start crop backup?") },
-                        text = {
-                            Text(
-                                "Files are deleted from this phone only after the uploaded copy is " +
-                                    "verified. Read-only sources (chat databases, contacts, SMS, " +
-                                    "call logs) are never deleted.",
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { confirmCrop = false; onStart() }) {
-                                Text("Start crop")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { confirmCrop = false }) { Text("Cancel") }
-                        },
-                    )
-                }
-            }
-            val retryable = (progress["retryable"] as? Number)?.toInt() ?: 0
-            if (retryable > 0 && !running) {
-                OutlinedButton(
-                    onClick = onRetry,
-                    modifier = Modifier.testTag(TestKeys.RETRY_ERRORS),
-                ) { Text("Retry $retryable item(s)") }
-            }
-            message?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                )
             }
         }
+        if (state.limitType != BackupLimit.TYPE_ALL) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(UbackSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = state.limitValue.toString(),
+                    onValueChange = { text ->
+                        text.toIntOrNull()?.let { onStateChange(state.copy(limitValue = it)) }
+                    },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .width(120.dp)
+                        .testTag(TestKeys.LIMIT_VALUE),
+                )
+                InfoText(BackupLimit.unit(state.limitType))
+            }
+        }
+        if (running) {
+            val paused = progress["state"] == "paused"
+            ActionRow {
+                OutlinedButton(onClick = { if (paused) onResume() else onPause() }) {
+                    Text(if (paused) "Resume" else "Pause")
+                }
+                OutlinedButton(onClick = onStop) { Text("Stop") }
+            }
+        } else {
+            var confirmCrop by remember { mutableStateOf(false) }
+            val crop = state.mode == "crop"
+            Button(
+                onClick = { if (crop) confirmCrop = true else onStart() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(TestKeys.START_RUN),
+                colors = if (crop) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (crop) "Start Crop Backup" else "Start Copy Backup")
+            }
+            if (confirmCrop) {
+                AlertDialog(
+                    onDismissRequest = { confirmCrop = false },
+                    title = { Text("Start crop backup?") },
+                    text = {
+                        Text(
+                            "Files are deleted from this phone only after the uploaded copy is " +
+                                "verified. Read-only sources (chat databases, contacts, SMS, " +
+                                "call logs) are never deleted.",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { confirmCrop = false; onStart() }) {
+                            Text("Start crop")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmCrop = false }) { Text("Cancel") }
+                    },
+                )
+            }
+        }
+        val retryable = (progress["retryable"] as? Number)?.toInt() ?: 0
+        if (retryable > 0 && !running) {
+            OutlinedButton(
+                onClick = onRetry,
+                modifier = Modifier.testTag(TestKeys.RETRY_ERRORS),
+            ) { Text("Retry $retryable item(s)") }
+        }
+        message?.let { ErrorText(it) }
     }
 }
 
@@ -410,21 +383,18 @@ private fun PermissionCard(
     onRequestPermissions: () -> Unit,
     onOpenAllFiles: () -> Unit,
 ) {
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("PERMISSIONS")
-            if (permissions["hasMedia"] != true) {
-                Text("Media access is required to read the selected sources.")
-                Button(onClick = onRequestPermissions) { Text("Grant media permissions") }
-            }
-            if (permissions["hasAllFiles"] != true) {
-                Text("All files access lets UBack read WhatsApp, Telegram and Documents folders.")
-                OutlinedButton(onClick = onOpenAllFiles) { Text("Open All files access") }
-            }
-            if (permissions["hasSnapshots"] != true) {
-                Text("Contacts, SMS and call log access enables Device Snapshots.")
-                OutlinedButton(onClick = onRequestPermissions) { Text("Grant snapshot permissions") }
-            }
+    SectionCard(title = "PERMISSIONS") {
+        if (permissions["hasMedia"] != true) {
+            InfoText("Media access is required to read the selected sources.")
+            Button(onClick = onRequestPermissions) { Text("Grant media permissions") }
+        }
+        if (permissions["hasAllFiles"] != true) {
+            InfoText("All files access lets UBack read WhatsApp, Telegram and Documents folders.")
+            OutlinedButton(onClick = onOpenAllFiles) { Text("Open All files access") }
+        }
+        if (permissions["hasSnapshots"] != true) {
+            InfoText("Contacts, SMS and call log access enables Device Snapshots.")
+            OutlinedButton(onClick = onRequestPermissions) { Text("Grant snapshot permissions") }
         }
     }
 }
@@ -433,65 +403,64 @@ private fun PermissionCard(
 private fun ProgressCard(progress: Map<String, Any?>) {
     val state = progress["state"] as? String ?: "idle"
     if (state == "idle") return
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stateLabel(state, progress["stage"] as? String),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+    SectionCard(title = "PROGRESS") {
+        Text(
+            stateLabel(state, progress["stage"] as? String),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val destination = progress["destination"] as? String ?: ""
+        if (destination.isNotEmpty()) InfoText("Destination: $destination")
+        val total = (progress["total"] as? Number)?.toInt() ?: 0
+        val done = ((progress["transferred"] as? Number)?.toInt() ?: 0) +
+            ((progress["skipped"] as? Number)?.toInt() ?: 0)
+        if (total > 0) {
+            LinearProgressIndicator(
+                progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
             )
-            val destination = progress["destination"] as? String ?: ""
-            if (destination.isNotEmpty()) {
-                Text(
-                    "Destination: $destination",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val total = (progress["total"] as? Number)?.toInt() ?: 0
-            val done = ((progress["transferred"] as? Number)?.toInt() ?: 0) +
-                ((progress["skipped"] as? Number)?.toInt() ?: 0)
-            if (total > 0) {
-                LinearProgressIndicator(
-                    progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            val elapsed = (progress["elapsedMs"] as? Number)?.toLong() ?: 0L
-            val eta = (progress["etaMs"] as? Number)?.toLong() ?: -1L
-            Text(
-                "Elapsed ${formatDuration(elapsed)}" +
-                    if (eta >= 0 && state == "running") " • ETA ${formatDuration(eta)}" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Counter("Total", progress["total"])
-            Counter("Transferred", progress["transferred"])
-            Counter("Skipped", progress["skipped"])
-            Counter("Failed", progress["failed"])
-            Counter("Remaining", progress["remaining"])
-            val current = progress["currentFile"] as? String ?: ""
-            if (current.isNotEmpty()) {
-                Text(current, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-            }
-            val errors = progress["errors"] as? List<*>
-            errors?.take(3)?.forEach { err ->
-                val map = err as? Map<*, *> ?: return@forEach
-                Text(
-                    "${map["fileName"]}: ${map["message"]}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
         }
-    }
-}
-
-@Composable
-private fun Counter(label: String, value: Any?) {
-    Row {
-        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        Text("${value ?: 0}", style = MaterialTheme.typography.bodySmall)
+        // The old app showed a second bar for the current file after 5 s.
+        val fileElapsedMs = (progress["currentFileElapsedMs"] as? Number)?.toLong() ?: 0L
+        val fileBytes = (progress["currentFileBytes"] as? Number)?.toLong() ?: 0L
+        val fileTotal = (progress["currentFileTotalBytes"] as? Number)?.toLong() ?: 0L
+        if (state == "running" && fileElapsedMs >= PER_FILE_BAR_DELAY_MS && fileTotal > 0L) {
+            val fileFraction = (fileBytes.toFloat() / fileTotal).coerceIn(0f, 1f)
+            LinearProgressIndicator(
+                progress = { fileFraction },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            InfoText(
+                "Current file: ${(fileFraction * 100).toInt()}% • " +
+                    "${formatBytes(fileBytes)} / ${formatBytes(fileTotal)} • " +
+                    formatDuration(fileElapsedMs),
+            )
+        }
+        val elapsed = (progress["elapsedMs"] as? Number)?.toLong() ?: 0L
+        val eta = (progress["etaMs"] as? Number)?.toLong() ?: -1L
+        InfoText(
+            "Elapsed ${formatDuration(elapsed)}" +
+                if (eta >= 0 && state == "running") " • ETA ${formatDuration(eta)}" else "",
+        )
+        StatRow("Total", "${progress["total"] ?: 0}")
+        StatRow("Transferred", "${progress["transferred"] ?: 0}")
+        StatRow("Skipped", "${progress["skipped"] ?: 0}")
+        StatRow("Failed", "${progress["failed"] ?: 0}")
+        StatRow("Remaining", "${progress["remaining"] ?: 0}")
+        val current = progress["currentFile"] as? String ?: ""
+        if (current.isNotEmpty()) {
+            Text(
+                current,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val errors = progress["errors"] as? List<*>
+        errors?.take(3)?.forEach { err ->
+            val map = err as? Map<*, *> ?: return@forEach
+            ErrorText("${map["fileName"]}: ${map["message"]}")
+        }
     }
 }
 

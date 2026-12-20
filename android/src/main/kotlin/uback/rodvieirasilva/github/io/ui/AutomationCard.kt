@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 import uback.rodvieirasilva.github.io.schedule.AutomationGates
 import uback.rodvieirasilva.github.io.schedule.ScheduleController
 import uback.rodvieirasilva.github.io.settings.SavedSelection
+import uback.rodvieirasilva.github.io.ui.components.InfoText
+import uback.rodvieirasilva.github.io.ui.components.SectionCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,10 +49,8 @@ internal fun AutomationCard(
     val scheduleMessage by scheduleController.message.collectAsState()
     val setGates: (AutomationGates) -> Unit = scheduleController::updateGates
 
-    Card {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("AUTOMATION")
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    SectionCard(title = "AUTOMATION") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Scheduled backups", modifier = Modifier.weight(1f))
                 Switch(
                     checked = enabled,
@@ -143,8 +143,7 @@ internal fun AutomationCard(
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
-            scheduleMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        }
+        scheduleMessage?.let { InfoText(it) }
     }
 }
 
