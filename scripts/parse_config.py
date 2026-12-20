@@ -26,6 +26,26 @@ import sys
 import tomllib
 
 
+# Bump when the config format changes in a way older parsers cannot read.
+SUPPORTED_SCHEMA_VERSION = 1
+
+
+def validate_schema_version(data: dict[str, object]) -> None:
+    """Rejects a config written for a newer UBack than this parser."""
+    raw = data.get("schema_version")
+    if raw is None:
+        return
+    try:
+        version = int(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise ValueError(f"schema_version must be an integer, got {raw!r}") from None
+    if version > SUPPORTED_SCHEMA_VERSION:
+        raise ValueError(
+            f"config schema_version {version} is newer than this UBack supports "
+            f"({SUPPORTED_SCHEMA_VERSION}); update the app"
+        )
+
+
 def read_pubspec_version(repo_root: Path) -> str:
     # Native app: the version lives in gradle.properties (UBACK_VERSION).
     gradle_properties = repo_root / "android" / "gradle.properties"
@@ -221,6 +241,7 @@ def load_config(
         profiles = data.get("profiles", {})
         if isinstance(profiles, dict) and isinstance(profiles.get(profile_name), dict):
             data = deep_merge(data, profiles[profile_name])  # type: ignore[arg-type]
+    validate_schema_version(data)  # type: ignore[arg-type]
     # Legacy per-profile flag: `enable_telegram = false` -> `[telegram].enabled = false`
     if "enable_telegram" in data:
         telegram = data.setdefault("telegram", {})
@@ -552,7 +573,11 @@ def main(argv: list[str] | None = None) -> int:
     configs_dir = resolve_configs_dir(repo_root, args.configs)
     out_path = Path(args.out) if args.out else None
 
-    data = load_config(config_path, profile, configs_dir=configs_dir)
+    try:
+        data = load_config(config_path, profile, configs_dir=configs_dir)
+    except ValueError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
     if configs_dir is not None:
         suffix = f" (profile: {profile})" if profile.strip() else ""
         print(f"Loaded layered config from {configs_dir}{suffix}")

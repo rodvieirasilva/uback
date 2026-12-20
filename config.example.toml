@@ -8,6 +8,8 @@
 # One or more backup destinations. Every enabled entry runs in order (the first
 # enabled one becomes the primary). Supported types: "smb_nas" (SMB2/SMB3 share)
 # or "s3" (S3 / S3-compatible). Credentials stay in this gitignored file.
+schema_version = 1
+
 [[destinations]]
 type = "smb_nas"
 name = "NAS"

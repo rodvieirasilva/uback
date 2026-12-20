@@ -36,6 +36,11 @@ class SourceConfigFiles(private val dir: File) {
                 warnings += "${file.name}: skipped (${error.message})"
                 null
             } ?: continue
+            val versionError = ConfigSchema.check(parsed)
+            if (versionError != null) {
+                warnings += "${file.name}: skipped ($versionError)"
+                continue
+            }
             merged = ConfigMerge.merge(merged, parsed)
         }
         return Loaded(merged, warnings)

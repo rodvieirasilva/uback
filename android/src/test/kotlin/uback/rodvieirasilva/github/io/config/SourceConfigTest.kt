@@ -140,6 +140,18 @@ class SourceConfigTest {
     }
 
     @Test
+    fun `a file for a newer schema is skipped`() {
+        val dir = temp.newFolder("config.d")
+        File(dir, "10-base.toml").writeText("schema_version = 1\n[sources]\nmode = \"extend\"\n")
+        File(dir, "20-future.toml").writeText("schema_version = 2\n[sources]\nmode = \"replace\"\n")
+
+        val loaded = SourceConfigFiles(dir).load()
+        assertEquals("extend", (loaded.merged["sources"] as Map<*, *>)["mode"])
+        assertEquals(1, loaded.warnings.size)
+        assertTrue(loaded.warnings.single().contains("newer than this UBack"))
+    }
+
+    @Test
     fun `missing directory is empty`() {
         val loaded = SourceConfigFiles(File(temp.root, "nope")).load()
         assertTrue(loaded.merged.isEmpty())

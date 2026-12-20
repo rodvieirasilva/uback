@@ -85,6 +85,27 @@ class ParseConfigTest(unittest.TestCase):
         self.assertFalse(data["telegram"]["enabled"])
         self.assertEqual(data["telegram"]["api_id"], "123")
 
+    def test_schema_version_is_validated(self) -> None:
+        self.config_path.write_text('schema_version = 1\n[device]\nfolder = "p"\n')
+        self.assertEqual(parse_config.load_config(self.config_path)["device"]["folder"], "p")
+
+        self.config_path.write_text('schema_version = 2\n')
+        with self.assertRaises(ValueError):
+            parse_config.load_config(self.config_path)
+
+        self.config_path.write_text('schema_version = "x"\n')
+        with self.assertRaises(ValueError):
+            parse_config.load_config(self.config_path)
+
+    def test_cli_rejects_a_newer_schema(self) -> None:
+        self.config_path.write_text('schema_version = 99\n')
+        out = self.root / "out.json"
+        self.assertEqual(
+            parse_config.main(["--config", str(self.config_path), "--out", str(out)]),
+            1,
+        )
+        self.assertFalse(out.exists())
+
     def test_load_config_without_profile_keeps_base(self) -> None:
         data = parse_config.load_config(self.config_path, "")
         self.assertEqual(data["device"]["folder"], "base-device")
