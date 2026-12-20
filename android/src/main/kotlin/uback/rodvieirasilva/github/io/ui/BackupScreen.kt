@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import uback.rodvieirasilva.github.io.backup.BackupLimit
 import uback.rodvieirasilva.github.io.backup.SourcePresets
+import uback.rodvieirasilva.github.io.formatBytes
+import uback.rodvieirasilva.github.io.formatDuration
 import kotlinx.coroutines.launch
 import uback.rodvieirasilva.github.io.backup.BackupRunner
 import uback.rodvieirasilva.github.io.backup.SourceNode
@@ -534,24 +536,3 @@ private fun bytesOf(stats: Map<String, Map<String, Any>>, leaf: String): Long =
 
 private fun bytesOf(stats: Map<String, Map<String, Any>>, leaves: Set<String>): Long =
     leaves.sumOf { bytesOf(stats, it) }
-
-fun formatDuration(ms: Long): String {
-    val totalSeconds = ms / 1000
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return when {
-        hours > 0 -> "%dh %02dm".format(hours, minutes)
-        minutes > 0 -> "%dm %02ds".format(minutes, seconds)
-        else -> "${seconds}s"
-    }
-}
-
-fun formatBytes(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024) return String.format("%.1f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024) return String.format("%.1f MB", mb)
-    return String.format("%.2f GB", mb / 1024.0)
-}

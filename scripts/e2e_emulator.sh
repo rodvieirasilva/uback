@@ -303,8 +303,14 @@ EOF
 python3 "$REPO_ROOT/scripts/parse_config.py" --config "$TMP_DIR/e2e-config.toml"
 
 cd "$REPO_ROOT/android"
-./gradlew assembleDebug assembleDebugAndroidTest \
-  -Pkotlin.compiler.execution.strategy=in-process
+# One retry: the plugin/dependency resolution to Maven Central occasionally times
+# out on CI runners ("Plugin org.jetbrains.kotlin.android ... was not found").
+if ! ./gradlew assembleDebug assembleDebugAndroidTest \
+  -Pkotlin.compiler.execution.strategy=in-process; then
+  echo "==> Gradle build failed; retrying once (transient dependency resolution)..."
+  ./gradlew assembleDebug assembleDebugAndroidTest \
+    -Pkotlin.compiler.execution.strategy=in-process
+fi
 
 adb -s "$EMU_SERIAL" install -r build/outputs/apk/debug/app-debug.apk
 adb -s "$EMU_SERIAL" install -r build/outputs/apk/androidTest/debug/app-debug-androidTest.apk

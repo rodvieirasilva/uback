@@ -9,6 +9,8 @@ import uback.rodvieirasilva.github.io.transfer.RootBackupClient
 import uback.rodvieirasilva.github.io.transfer.RemoteStateSync
 import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
 import uback.rodvieirasilva.github.io.UbackLog
+import uback.rodvieirasilva.github.io.formatBytes
+import uback.rodvieirasilva.github.io.formatDuration
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -112,40 +114,6 @@ class BackupForegroundService : Service() {
             }
         }
         return START_NOT_STICKY
-    }
-
-    private fun retentionKeep(parent: String, retention: Map<String, Int>): Int? = when {
-        parent.startsWith("services") -> retention["services"]
-        parent.startsWith("whatsapp") -> retention["whatsapp"]
-        parent.startsWith("snapshots/contacts") -> retention["contacts"]
-        parent.startsWith("snapshots/sms") -> retention["sms"]
-        parent.startsWith("snapshots/call") -> retention["callLogs"]
-        else -> null
-    }
-
-    /** Deletes snapshot folders beyond the configured keep count (SMB only). */
-    private fun pruneOldSnapshots(
-        smbClient: SmbTransferClient,
-        request: BackupJobRequest,
-        parents: Set<String>,
-    ) {
-        if (parents.isEmpty() || request.retention.isEmpty()) return
-        for (parent in parents) {
-            val keep = retentionKeep(parent, request.retention) ?: continue
-            if (keep <= 0) continue
-            val remoteDir = listOf(request.smbConfig.basePath, request.deviceFolder, parent)
-                .filter { it.isNotBlank() }
-                .joinToString("/")
-            runCatching { smbClient.pruneSnapshots(remoteDir, keep) }
-                .onSuccess { removed ->
-                    if (removed > 0) {
-                        UbackLog.i("UBack", "Retention removed $removed snapshot(s) from $parent (keep $keep)")
-                    }
-                }
-                .onFailure {
-                    UbackLog.w("UBack", "Retention prune failed for $parent: ${it.message}")
-                }
-        }
     }
 
     private fun runBackup(request: BackupJobRequest) {
@@ -766,7 +734,7 @@ class BackupForegroundService : Service() {
             // Stop the 1s heartbeat first: it must never overwrite the terminal state.
             watchdogJob.cancel()
             // Best-effort pruning after the run is reported as finished.
-            pruneOldSnapshots(smbClient, request, snapshotParents)
+            SnapshotRetention.prune(smbClient, request, snapshotParents)
         } catch (e: Throwable) {
             watchdogJob.cancel()
             UbackLog.e("UBack", "Fatal SMB backup session error", e)
@@ -798,29 +766,7 @@ class BackupForegroundService : Service() {
         }
     }
 
-    private fun formatBytes(bytes: Long): String {
-        if (bytes <= 0L) return "0 B"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        var v = bytes.toDouble()
-        var idx = 0
-        while (v >= 1024.0 && idx < units.lastIndex) {
-            v /= 1024.0
-            idx++
-        }
-        return if (idx == 0) "$bytes B" else "%.1f %s".format(v, units[idx])
-    }
 
-    private fun formatDuration(ms: Long): String {
-        val totalSec = (ms / 1000L).coerceAtLeast(0L)
-        val hours = totalSec / 3600L
-        val mins = (totalSec % 3600L) / 60L
-        val secs = totalSec % 60L
-        return if (hours > 0L) {
-            "%d:%02d:%02d".format(hours, mins, secs)
-        } else {
-            "%02d:%02d".format(mins, secs)
-        }
-    }
 
     @Suppress("DEPRECATION")
     private fun acquireLocks() {
