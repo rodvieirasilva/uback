@@ -442,6 +442,10 @@ private fun ProgressCard(progress: Map<String, Any?>) {
             "Elapsed ${formatDuration(elapsed)}" +
                 if (eta >= 0 && state == "running") " • ETA ${formatDuration(eta)}" else "",
         )
+        val bytesDone = (progress["bytesTransferred"] as? Number)?.toLong() ?: 0L
+        if (state == "running" && elapsed > 0L && bytesDone > 0L) {
+            InfoText("Speed: ${formatBytes(bytesDone * 1000L / elapsed)}/s")
+        }
         StatRow("Total", "${progress["total"] ?: 0}")
         StatRow("Transferred", "${progress["transferred"] ?: 0}")
         StatRow("Skipped", "${progress["skipped"] ?: 0}")
@@ -457,9 +461,17 @@ private fun ProgressCard(progress: Map<String, Any?>) {
             )
         }
         val errors = progress["errors"] as? List<*>
-        errors?.take(3)?.forEach { err ->
-            val map = err as? Map<*, *> ?: return@forEach
-            ErrorText("${map["fileName"]}: ${map["message"]}")
+        if (!errors.isNullOrEmpty()) {
+            var showAll by remember(errors.size) { mutableStateOf(false) }
+            (if (showAll) errors else errors.take(3)).forEach { err ->
+                val map = err as? Map<*, *> ?: return@forEach
+                ErrorText("${map["fileName"]}: ${map["message"]}")
+            }
+            if (errors.size > 3) {
+                TextButton(onClick = { showAll = !showAll }) {
+                    Text(if (showAll) "Show less" else "View ${errors.size} errors")
+                }
+            }
         }
     }
 }

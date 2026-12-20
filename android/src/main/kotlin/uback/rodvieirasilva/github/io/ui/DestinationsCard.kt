@@ -21,13 +21,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import uback.rodvieirasilva.github.io.settings.DestinationSettings
 import uback.rodvieirasilva.github.io.settings.DestinationStore
+import uback.rodvieirasilva.github.io.transfer.DestinationTester
 import uback.rodvieirasilva.github.io.transfer.destinationType
 import uback.rodvieirasilva.github.io.transfer.destinationTypes
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
@@ -79,6 +82,9 @@ private fun DestinationEditor(
     onRemove: () -> Unit,
 ) {
     val destType = destinationType(dest.type)
+    val scope = rememberCoroutineScope()
+    var testing by remember(dest.id) { mutableStateOf(false) }
+    var testResult by remember(dest.id) { mutableStateOf<String?>(null) }
     Column(Modifier.testTag(TestKeys.destinationCard(dest.id)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -177,6 +183,31 @@ private fun DestinationEditor(
                 Switch(
                     checked = dest.parallel,
                     onCheckedChange = { onChange(dest.copy(parallel = it)) },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        testing = true
+                        testResult = null
+                        testResult = DestinationTester.test(dest).fold(
+                            onSuccess = { "Connected: $it" },
+                            onFailure = { "Failed: ${it.message}" },
+                        )
+                        testing = false
+                    }
+                },
+                enabled = !testing && dest.isConfigured(),
+                modifier = Modifier.testTag(TestKeys.destinationTest(dest.id)),
+            ) { Text(if (testing) "Testing..." else "Test connection") }
+            testResult?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
                 )
             }
         }

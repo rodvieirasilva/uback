@@ -23,7 +23,11 @@ its own UBack.
   `SectionHeader`, `SettingRow`, `SwitchRow`, `ActionRow`, `StatRow`,
   `EmptyState`). Screens compose those instead of ad-hoc rows and paddings.
 - **Progress:** a second per-file progress bar appears when the current file
-  takes longer than 5 s, matching the old app.
+  takes longer than 5 s, plus transfer speed and an expandable full error list
+  with retry, matching the old dashboard.
+- **Parity details:** each destination has a "Test connection" action, and
+  read-only sources (chat databases/backups) carry a lock indicator in the tree
+  like the old app.
 - **Native orchestration:** `backup/BackupRunner` estimates stats, discovers
   items and drives `BackupForegroundService`; `backup/SourceTreeBuilder` renders
   the catalog.

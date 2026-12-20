@@ -41,6 +41,7 @@ object TestKeys {
     fun destinationEnabled(id: String): String = "destination_enabled_$id"
     fun destinationRemove(id: String): String = "destination_remove_$id"
     fun destinationName(id: String): String = "destination_name_$id"
+    fun destinationTest(id: String): String = "destination_test_$id"
     fun retentionField(key: String): String = "retention_$key"
     fun retentionOption(key: String, value: Int): String = "retention_${key}_$value"
 

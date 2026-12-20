@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import uback.rodvieirasilva.github.io.SourceCatalog
 import uback.rodvieirasilva.github.io.backup.SourceNode
 import uback.rodvieirasilva.github.io.formatBytes
 
@@ -90,6 +93,9 @@ private fun SourceTreeRow(
         selected == 0 -> ToggleableState.Off
         selected == leaves.size -> ToggleableState.On
         else -> ToggleableState.Indeterminate
+    }
+    val readOnly = leaves.isNotEmpty() && leaves.all {
+        SourceCatalog.deletePolicy(it) == SourceCatalog.DeletePolicy.NEVER
     }
     val open = node.id in expanded
     val chevronRotation by animateFloatAsState(
@@ -153,12 +159,24 @@ private fun SourceTreeRow(
                     .weight(1f)
                     .padding(end = 12.dp),
             ) {
-                Text(
-                    text = node.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = node.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    // Read-only sources are never deleted, even in crop mode.
+                    if (readOnly) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = "Read-only source",
+                            modifier = Modifier.padding(start = 4.dp).size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 val files = countOf(stats, leaves)
                 if (files > 0) {
                     Text(
