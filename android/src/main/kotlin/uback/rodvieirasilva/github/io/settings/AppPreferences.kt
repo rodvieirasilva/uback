@@ -116,6 +116,18 @@ class AppPreferences(context: Context) {
         )
     }
 
+    fun telegramApiId(): String =
+        prefs.getString(KEY_TG_API_ID, null) ?: defaults["UBACK_TELEGRAM_API_ID"] ?: ""
+
+    fun telegramApiHash(): String = secrets.get(SECRET_TG_API_HASH).ifEmpty {
+        defaults["UBACK_TELEGRAM_API_HASH"] ?: ""
+    }
+
+    fun saveTelegramCredentials(apiId: String, apiHash: String) {
+        prefs.edit().putString(KEY_TG_API_ID, apiId.trim()).apply()
+        secrets.put(SECRET_TG_API_HASH, apiHash.trim())
+    }
+
     fun save(state: AppState) {
         val dest = state.destination
         prefs.edit()
@@ -157,5 +169,7 @@ class AppPreferences(context: Context) {
         const val KEY_SELECTIONS = "sources.selections"
         const val SECRET_PASSWORD = "dest.password"
         const val SECRET_WHATSAPP_KEY = "whatsapp.key"
+        const val KEY_TG_API_ID = "telegram.apiId"
+        const val SECRET_TG_API_HASH = "telegram.apiHash"
     }
 }

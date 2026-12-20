@@ -18,6 +18,7 @@ import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
 import uback.rodvieirasilva.github.io.discovery.MediaDiscovery
 import uback.rodvieirasilva.github.io.discovery.MediaSourceClassifier
 import uback.rodvieirasilva.github.io.transfer.MediaCleaner
+import uback.rodvieirasilva.github.io.transfer.S3BackupClient
 import uback.rodvieirasilva.github.io.transfer.SmbConnectionConfig
 import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
 import uback.rodvieirasilva.github.io.transfer.TransferOutcome
@@ -239,6 +240,31 @@ class BackupEngineE2eTest {
             assertTrue("remote read-back failed", remote != null)
             assertEquals(sha256(local), sha256(remote!!))
         }
+    }
+
+    @Test
+    fun s3TransferUploadsAndVerifies() {
+        val config = S3BackupClient.S3Config(
+            endpoint = "http://10.0.2.2:9009",
+            region = "us-east-1",
+            bucket = "uback-e2e",
+            prefix = "e2e",
+            accessKey = "e2ekey",
+            secretKey = "e2esecret",
+        )
+        val (connected, message) = S3BackupClient.testConnection(config)
+        assertTrue("S3 connection: $message", connected)
+
+        val local = File("/sdcard/DCIM/Camera/IMG_20230110_090000.jpg")
+        assertTrue("seeded camera image missing", local.isFile)
+        val outcome = S3BackupClient.uploadAndVerify(
+            config,
+            local,
+            "camera/${System.currentTimeMillis()}/${local.name}",
+        )
+        assertTrue("expected a real upload", !outcome.skipped)
+        assertTrue("expected bytes transferred", outcome.bytesTransferred > 0)
+        assertTrue("expected a sha256", outcome.sha256.isNotEmpty())
     }
 
     @Test

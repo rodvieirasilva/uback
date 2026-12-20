@@ -33,6 +33,7 @@ import uback.rodvieirasilva.github.io.SourceCatalog
 import uback.rodvieirasilva.github.io.backup.BackupRunner
 import uback.rodvieirasilva.github.io.backup.SourceTreeBuilder
 import uback.rodvieirasilva.github.io.discovery.SourceTreeConfig
+import uback.rodvieirasilva.github.io.chat.telegram.TelegramConnectController
 import uback.rodvieirasilva.github.io.schedule.ScheduleController
 import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.settings.AppState
@@ -76,6 +77,7 @@ fun UBackApp(
     val context = LocalContext.current
     val prefs = remember { AppPreferences(context) }
     val scheduleController = remember { ScheduleController(context, prefs) }
+    val telegramController = remember { TelegramConnectController(context, prefs) }
     LaunchedEffect(Unit) { scheduleController.refresh() }
     val availableIds = remember(prefs) {
         SourceTreeConfig.availableIds(
@@ -140,6 +142,7 @@ fun UBackApp(
                     onOpenAllFiles = onOpenAllFiles,
                     versionLabel = versionLabel,
                     scheduleController = scheduleController,
+                    telegramController = telegramController,
                     scope = scope,
                     availableSourceIds = tree.flatMap { it.leafIds }.toSet(),
                 )
