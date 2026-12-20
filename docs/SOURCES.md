@@ -240,6 +240,10 @@ Each phase must pass the previous phase's golden tests before it merges.
   The instrumented E2E covers classification counts, oldest-first ordering and
   per-source caps, a real verified SMB transfer with SHA-256 read-back, the
   deletion gate, the Compose UI and schedule storage.
+- Runtime config: `config.d/*.toml|*.json` is read on device (`config/Toml`,
+  `ConfigMerge`, `SourceConfigFiles`, `SourceConfig`); providers shape the tree
+  and the enabled set, `[sources.defaults]` supplies chat credentials, and the
+  shipped defaults asset is the fallback.
 - Config tooling: `parse_config.py` normalizes `[[sources.providers]]` into
   `UBACK_SOURCE_TREE`, rejects duplicate ids / unknown types / path-less folder
   providers and writes the gitignored native defaults asset.

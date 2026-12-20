@@ -44,6 +44,7 @@ fun SettingsScreen(
     permissions: Map<String, Boolean>,
     onRequestPermissions: () -> Unit,
     onOpenAllFiles: () -> Unit,
+    onPickFolder: ((String?) -> Unit) -> Unit,
     versionLabel: String,
     scheduleController: ScheduleController,
     telegramController: TelegramConnectController,
@@ -230,6 +231,9 @@ fun SettingsScreen(
                 var folderPath by remember { mutableStateOf("") }
                 var folderName by remember { mutableStateOf("") }
                 Field(label = "Folder path", value = folderPath, onChange = { folderPath = it })
+                OutlinedButton(onClick = { onPickFolder { picked -> if (picked != null) folderPath = picked } }) {
+                    Text("Browse folder")
+                }
                 Field(label = "Display name (optional)", value = folderName, onChange = { folderName = it })
                 OutlinedButton(
                     onClick = {

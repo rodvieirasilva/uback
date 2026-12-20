@@ -21,6 +21,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import uback.rodvieirasilva.github.io.backup.BackupRunner
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
+import uback.rodvieirasilva.github.io.platform.FolderPickOutcome
+import uback.rodvieirasilva.github.io.platform.FolderPickerHelper
 import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.ui.UBackApp
 import uback.rodvieirasilva.github.io.ui.UBackTheme
@@ -33,6 +35,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var prefs: AppPreferences
     private lateinit var runner: BackupRunner
     private lateinit var requestPermissions: ActivityResultLauncher<Array<String>>
+    private lateinit var pickFolder: ActivityResultLauncher<android.net.Uri?>
+    private var folderCallback: ((String?) -> Unit)? = null
     private val permissionState = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +48,22 @@ class MainActivity : ComponentActivity() {
             registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 permissionState.value = currentPermissionState()
             }
+        pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            val callback = folderCallback
+            folderCallback = null
+            if (uri == null) {
+                callback?.invoke(null)
+            } else {
+                when (val outcome = FolderPickerHelper.resolveTreeUri(uri)) {
+                    is FolderPickOutcome.Selected -> callback?.invoke(outcome.relativePath)
+                    is FolderPickOutcome.Error -> {
+                        callback?.invoke(null)
+                        android.widget.Toast.makeText(this, outcome.message, android.widget.Toast.LENGTH_LONG)
+                            .show()
+                    }
+                }
+            }
+        }
         permissionState.value = currentPermissionState()
         setContent {
             UBackTheme {
@@ -59,6 +79,10 @@ class MainActivity : ComponentActivity() {
                     permissions = permissions,
                     onRequestPermissions = ::requestRuntimePermissions,
                     onOpenAllFiles = ::openAllFilesSettings,
+                    onPickFolder = { callback ->
+                        folderCallback = callback
+                        pickFolder.launch(null)
+                    },
                     versionLabel = prefs.versionLabel,
                 )
             }
@@ -115,6 +139,13 @@ class MainActivity : ComponentActivity() {
         } else {
             true
         }
+        val hasSnapshots =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) ==
+                PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) ==
+                PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) ==
+                PackageManager.PERMISSION_GRANTED
         val hasNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED
@@ -125,6 +156,7 @@ class MainActivity : ComponentActivity() {
             "hasMedia" to (hasMedia || hasAllFiles),
             "hasAllFiles" to hasAllFiles,
             "hasNotifications" to hasNotifications,
+            "hasSnapshots" to hasSnapshots,
         )
     }
 

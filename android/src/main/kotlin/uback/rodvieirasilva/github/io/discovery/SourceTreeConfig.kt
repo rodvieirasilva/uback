@@ -42,10 +42,14 @@ object SourceTreeConfig {
     /** Catalog ids matching a declared id (exact, or as a parent prefix). */
     fun availableIds(catalogIds: Set<String>, rawJson: String): Set<String>? {
         val declared = declaredIds(rawJson) ?: return null
-        return catalogIds
+        return availableIds(catalogIds, declared)
+    }
+
+    /** Catalog ids matching [declared] (exact, or as a parent prefix). */
+    fun availableIds(catalogIds: Set<String>, declared: Set<String>): Set<String> =
+        catalogIds
             .filter { id -> declared.any { it == id || id.startsWith("$it.") } }
             .toSet()
-    }
 
     /** True when [ids] contains a source of a chat family (e.g. `whatsapp`). */
     fun hasFamily(ids: Collection<String>, family: String): Boolean =

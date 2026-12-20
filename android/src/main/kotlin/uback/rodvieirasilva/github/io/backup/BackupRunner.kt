@@ -124,10 +124,7 @@ class BackupRunner(
 
     /** Enabled ids restricted to the sources the shipped config declares. */
     fun enabledSources(state: AppState): Set<String> {
-        val available = SourceTreeConfig.availableIds(
-            SourceCatalog.sources.map { it.id }.toSet(),
-            prefs.shippedSourceTree,
-        ) ?: return state.enabledSources
+        val available = prefs.availableSourceIds() ?: return state.enabledSources
         return state.enabledSources intersect available
     }
 

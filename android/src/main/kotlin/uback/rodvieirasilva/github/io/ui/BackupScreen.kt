@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import uback.rodvieirasilva.github.io.backup.BackupLimit
+import uback.rodvieirasilva.github.io.backup.SourcePresets
 import kotlinx.coroutines.launch
 import uback.rodvieirasilva.github.io.backup.BackupRunner
 import uback.rodvieirasilva.github.io.backup.SourceNode
@@ -100,6 +101,13 @@ fun BackupScreen(
             },
             onRefresh = { scope.launch { runner.refreshStats() } },
             onSelectAll = { onStateChange(state.copy(enabledSources = allLeaves)) },
+            onApplyPreset = { preset ->
+                onStateChange(
+                    state.copy(
+                        enabledSources = SourcePresets.resolve(preset, allLeaves, effectiveEnabled),
+                    ),
+                )
+            },
         )
     }
     val controls: @Composable () -> Unit = {
@@ -164,6 +172,7 @@ private fun SourcesCard(
     onToggleExpand: (String) -> Unit,
     onRefresh: () -> Unit,
     onSelectAll: () -> Unit,
+    onApplyPreset: (String) -> Unit,
 ) {
     Card {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -206,7 +215,13 @@ private fun SourcesCard(
                     onExpand = onToggleExpand,
                 )
             }
-            TextButton(onClick = onSelectAll) { Text("Select all") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onApplyPreset(SourcePresets.GALLERY) }) { Text("Gallery") }
+                TextButton(onClick = { onApplyPreset(SourcePresets.GALLERY_CHATS) }) {
+                    Text("Gallery + chats")
+                }
+                TextButton(onClick = onSelectAll) { Text("Everything") }
+            }
         }
     }
 }
@@ -361,6 +376,10 @@ private fun PermissionCard(
             if (permissions["hasAllFiles"] != true) {
                 Text("All files access lets UBack read WhatsApp, Telegram and Documents folders.")
                 OutlinedButton(onClick = onOpenAllFiles) { Text("Open All files access") }
+            }
+            if (permissions["hasSnapshots"] != true) {
+                Text("Contacts, SMS and call log access enables Device Snapshots.")
+                OutlinedButton(onClick = onRequestPermissions) { Text("Grant snapshot permissions") }
             }
         }
     }

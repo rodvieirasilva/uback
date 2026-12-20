@@ -1,8 +1,12 @@
 package uback.rodvieirasilva.github.io.settings
 
 import android.content.Context
-import org.json.JSONArray
+import java.io.File
+import uback.rodvieirasilva.github.io.config.SourceConfig
+import uback.rodvieirasilva.github.io.config.SourceConfigFiles
 import uback.rodvieirasilva.github.io.SourceCatalog
+import uback.rodvieirasilva.github.io.discovery.SourceTreeConfig
+import org.json.JSONArray
 
 data class DestinationSettings(
     val type: String = "smb_nas",
@@ -37,6 +41,14 @@ class AppPreferences(context: Context) {
     private val secrets = SecretStore(context)
     private val defaults = BuildDefaults.load(context)
 
+    // On-device layered config (config.d/*.toml|*.json). Read once per process.
+    private val configDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "config.d")
+    private val configLoad: SourceConfigFiles.Loaded by lazy { SourceConfigFiles(configDir).load() }
+    private val runtimeConfig: SourceConfig by lazy { SourceConfig(configLoad.merged) }
+
+    /** Problems found while loading config.d (skipped files, cycles, ...). */
+    val configWarnings: List<String> get() = configLoad.warnings
+
     val appVersion: String get() = defaults["UBACK_APP_VERSION"] ?: "1.0.0"
 
     val versionLabel: String
@@ -63,9 +75,7 @@ class AppPreferences(context: Context) {
             domain = prefs.getString(KEY_DOMAIN, null) ?: fallback.domain,
             parallel = prefs.getBoolean(KEY_PARALLEL, fallback.parallel),
         ),
-        whatsappKey = secrets.get(SECRET_WHATSAPP_KEY).ifEmpty {
-            defaults["UBACK_WHATSAPP_KEY"] ?: ""
-        },
+        whatsappKey = whatsappKey(),
         enabledSources = prefs.getStringSet(KEY_SOURCES, null)
             ?: SourceCatalog.enabledByDefaultIds,
         mode = prefs.getString(KEY_MODE, "copy") ?: "copy",
@@ -116,11 +126,28 @@ class AppPreferences(context: Context) {
         )
     }
 
-    fun telegramApiId(): String =
-        prefs.getString(KEY_TG_API_ID, null) ?: defaults["UBACK_TELEGRAM_API_ID"] ?: ""
+    /** config.d `[sources.defaults]` first, then the saved value, then the build default. */
+    fun whatsappKey(): String = runtimeConfig.whatsappKey()
+        ?: secrets.get(SECRET_WHATSAPP_KEY).ifEmpty { defaults["UBACK_WHATSAPP_KEY"] ?: "" }
 
-    fun telegramApiHash(): String = secrets.get(SECRET_TG_API_HASH).ifEmpty {
-        defaults["UBACK_TELEGRAM_API_HASH"] ?: ""
+    fun telegramApiId(): String =
+        runtimeConfig.chatDefault("telegram")["api_id"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: prefs.getString(KEY_TG_API_ID, null)
+            ?: defaults["UBACK_TELEGRAM_API_ID"] ?: ""
+
+    fun telegramApiHash(): String =
+        (runtimeConfig.chatDefault("telegram")["api_hash"] as? String)?.takeIf { it.isNotBlank() }
+            ?: secrets.get(SECRET_TG_API_HASH).ifEmpty { defaults["UBACK_TELEGRAM_API_HASH"] ?: "" }
+
+    /**
+     * Catalog ids the app should show, in order of precedence: config.d
+     * providers, the shipped defaults asset, or the whole catalog.
+     */
+    fun availableSourceIds(): Set<String>? {
+        val catalogIds = SourceCatalog.sources.map { it.id }.toSet()
+        val declared = runtimeConfig.declaredIds()
+        if (declared.isNotEmpty()) return SourceTreeConfig.availableIds(catalogIds, declared)
+        return SourceTreeConfig.availableIds(catalogIds, shippedSourceTree)
     }
 
     fun saveTelegramCredentials(apiId: String, apiHash: String) {

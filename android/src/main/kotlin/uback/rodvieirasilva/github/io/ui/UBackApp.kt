@@ -66,6 +66,7 @@ fun UBackApp(
     permissions: Map<String, Boolean>,
     onRequestPermissions: () -> Unit,
     onOpenAllFiles: () -> Unit,
+    onPickFolder: ((String?) -> Unit) -> Unit,
     versionLabel: String,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -79,12 +80,7 @@ fun UBackApp(
     val scheduleController = remember { ScheduleController(context, prefs) }
     val telegramController = remember { TelegramConnectController(context, prefs) }
     LaunchedEffect(Unit) { scheduleController.refresh() }
-    val availableIds = remember(prefs) {
-        SourceTreeConfig.availableIds(
-            SourceCatalog.sources.map { it.id }.toSet(),
-            prefs.shippedSourceTree,
-        )
-    }
+    val availableIds = remember(prefs) { prefs.availableSourceIds() }
     val tree = remember(state.customFolders, availableIds) {
         SourceTreeBuilder.build(
             SourceCatalog.sources.filter { availableIds == null || it.id in availableIds } +
@@ -140,6 +136,7 @@ fun UBackApp(
                     permissions = permissions,
                     onRequestPermissions = onRequestPermissions,
                     onOpenAllFiles = onOpenAllFiles,
+                    onPickFolder = onPickFolder,
                     versionLabel = versionLabel,
                     scheduleController = scheduleController,
                     telegramController = telegramController,
