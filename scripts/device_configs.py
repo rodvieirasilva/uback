@@ -178,6 +178,10 @@ MOTOG8_GROUPS: dict[str, dict[str, str]] = {
     "services_telegram_mcp": {"name": "Telegram MCP", "parent": "services"},
     "services_dagu": {"name": "Dagu", "parent": "services"},
     "services_process_compose": {"name": "Process Compose", "parent": "services"},
+    "services_vaultwarden": {"name": "Vaultwarden", "parent": "services"},
+    "services_ai_memory": {"name": "ai-memory", "parent": "services"},
+    "services_picoclaw": {"name": "PicoClaw", "parent": "services"},
+    "services_hermes": {"name": "Hermes", "parent": "services"},
 }
 
 MOTOG8_FOLDERS: list[dict[str, object]] = [
@@ -187,7 +191,36 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
     _root_folder("services_caddy", "/data/adb/caddy/data", "services/caddy/data", "Data"),
     _root_folder("services_caddy", "/data/adb/caddy/config", "services/caddy/config", "Config"),
     _root_folder("services_caddy", "/data/adb/caddy/Caddyfile", "services/caddy", "Caddyfile", kind="file"),
+    _root_folder("services_caddy", "/data/adb/caddy/certs", "services/caddy/certs", "TLS certs"),
     _root_folder("services_waxum", "/data/adb/waxum", "services/waxum", "Sessions, DB & config"),
+    # Vaultwarden password vault: the SQLite DB/attachments and the admin
+    # token. The binary and web-vault are rebuildable (artifacts/ + build).
+    _root_folder("services_vaultwarden", "/data/adb/vaultwarden/data", "services/vaultwarden/data", "Database & attachments"),
+    _root_folder("services_vaultwarden", "/data/adb/vaultwarden/.env", "services/vaultwarden", "Config & admin token", kind="file"),
+    # ai-memory: knowledge base, embedding DB and config. The embedding
+    # models (~90 MB) are re-downloadable, so they are left out.
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/db", "services/ai-memory/db", "Database"),
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/wiki", "services/ai-memory/wiki", "Wiki pages"),
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/raw", "services/ai-memory/raw", "Raw observations"),
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/config.toml", "services/ai-memory", "Config", kind="file"),
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/subq.key", "services/ai-memory", "LLM key", kind="file"),
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/auth-tokens", "services/ai-memory/auth-tokens", "Auth tokens"),
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/auth-token", "services/ai-memory", "Auth token", kind="file"),
+    _root_folder("services_ai_memory", "/data/adb/ai-memory/data/auth-header", "services/ai-memory", "Auth header", kind="file"),
+    # PicoClaw: config, workspace and launcher auth DB (binary is rebuildable).
+    _root_folder("services_picoclaw", "/data/adb/picoclaw/.picoclaw", "services/picoclaw", "Config & workspace"),
+    # Hermes: agent state only - caches and logs are rebuildable.
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/sessions", "services/hermes/sessions", "Sessions"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/memories", "services/hermes/memories", "Memories"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/skills", "services/hermes/skills", "Skills"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/cron", "services/hermes/cron", "Cron"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/SOUL.md", "services/hermes", "SOUL", kind="file"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/state.db", "services/hermes", "State DB", kind="file"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/projects.db", "services/hermes", "Projects DB", kind="file"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/shared-state.db", "services/hermes", "Shared state DB", kind="file"),
+    _root_folder("services_hermes", "/data/adb/hermes/.hermes/kanban.db", "services/hermes", "Kanban DB", kind="file"),
+    # Web UI run history/config.
+    _root_folder("services_process_compose", "/data/adb/process-compose-webui/config.yaml", "services/process-compose/webui", "Web UI config", kind="file"),
     _root_folder("services_tailscale", "/data/adb/tailscale/profile-data", "services/tailscale/profile-data", "Profile data"),
     _root_folder("services_tailscale", "/data/adb/tailscale/ssh", "services/tailscale/ssh", "SSH"),
     _root_folder("services_tailscale", "/data/adb/tailscale/tailscaled.state", "services/tailscale", "State", kind="file"),
@@ -277,13 +310,6 @@ MOTOG8_FOLDERS: list[dict[str, object]] = [
         "/data/adb/process-compose/process-compose.yaml",
         "services/process-compose",
         "Config",
-        kind="file",
-    ),
-    _root_folder(
-        "services_process_compose",
-        "/data/adb/process-compose/pc-tui-launcher.py",
-        "services/process-compose",
-        "TUI launcher",
         kind="file",
     ),
 ]

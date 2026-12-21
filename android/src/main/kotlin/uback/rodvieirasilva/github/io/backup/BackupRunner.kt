@@ -123,20 +123,19 @@ class BackupRunner(
         val items: List<BackupItemPayload> = if (payloads != null) {
             payloads
         } else {
-            SelfExports.writeConfig(context, state)
-            val limit = BackupLimit.from(state.limitType, state.limitValue)
-            BackupPlanner.plan(
-                MediaDiscovery.discover(
-                    context = context,
-                    enabledSources = enabledSources(state),
-                    customFolders = state.customFolders.map { it.toSpec() } + SelfExports.specs(context),
-                    perSourceLimit = limit?.maxFiles,
-                    whatsappKey = state.whatsappKey.ifBlank { null },
-                ),
-                limit,
-            ).map { it.toPayload() }
+            // Show progress right away: discovery can take a while on a full
+            // gallery. This does not claim the run slot; the service replaces
+            // the event with its own once it starts.
+            BackupSessionBus.emit(BackupSessionBus.idleState() + scanningProgress())
+            try {
+                discoverItems(state)
+            } catch (t: Throwable) {
+                BackupSessionBus.emit(BackupSessionBus.idleState())
+                throw t
+            }
         }
         if (items.isEmpty()) {
+            if (payloads == null) BackupSessionBus.emit(BackupSessionBus.idleState())
             message.value = "Nothing selected to back up"
             return@withContext
         }
@@ -191,6 +190,22 @@ class BackupRunner(
         }
     }
 
+    /** Discovers the enabled sources and applies the run limit. */
+    private suspend fun discoverItems(state: AppState): List<BackupItemPayload> {
+        SelfExports.writeConfig(context, state)
+        val limit = BackupLimit.from(state.limitType, state.limitValue)
+        return BackupPlanner.plan(
+            MediaDiscovery.discover(
+                context = context,
+                enabledSources = enabledSources(state),
+                customFolders = state.customFolders.map { it.toSpec() } + SelfExports.specs(context),
+                perSourceLimit = limit?.maxFiles,
+                whatsappKey = state.whatsappKey.ifBlank { null },
+            ),
+            limit,
+        ).map { it.toPayload() }
+    }
+
     /**
      * Waits for the service to claim the run slot and then release it. The
      * claim wait is bounded: a service that never starts must not hang the UI.
@@ -200,7 +215,14 @@ class BackupRunner(
             while (!BackupSessionBus.isRunning.get()) delay(POLL_MS)
             true
         } ?: false
-        if (!claimed) return
+        if (!claimed) {
+            // The service never claimed the run: do not leave the scanning
+            // event on screen forever.
+            if (BackupSessionBus.latestEvent["stage"] == "scanning") {
+                BackupSessionBus.emit(BackupSessionBus.idleState())
+            }
+            return
+        }
         while (BackupSessionBus.isRunning.get()) delay(POLL_MS)
     }
 
@@ -245,6 +267,17 @@ class BackupRunner(
         val chainInFlight = AtomicBoolean(false)
     }
 }
+
+/**
+ * Fields that turn an idle snapshot into the pre-discovery progress event.
+ * Kept separate from the bus so it can be unit tested without Android.
+ */
+internal fun scanningProgress(): Map<String, Any?> = mapOf(
+    "state" to "running",
+    "stage" to "scanning",
+    "currentFile" to "",
+    "destination" to "Preparing",
+)
 
 private fun DiscoveredMediaItem.toPayload() = BackupItemPayload(
     id = id,

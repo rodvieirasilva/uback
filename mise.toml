@@ -22,6 +22,14 @@ run = "python3 scripts/device_configs.py"
 description = "Generate layered gitignored configs/ (base + per-phone overrides, 0600)"
 run = "python3 scripts/device_configs.py --layout dir"
 
+[tasks.config-schema]
+description = "Regenerate config.schema.json from the declarative config model"
+run = "python3 scripts/generate_config_schema.py"
+
+[tasks.config-validate]
+description = "Validate config TOML/JSON against config.schema.json (default: config.example.toml; pass files after --)"
+run = "python3 scripts/validate_config.py"
+
 [tasks.build-phone]
 description = "Build per-phone release APK(s); pass phone names, e.g. `mise run build-phone rodrigos23fe`"
 run = "python3 scripts/build_device_apks.py"

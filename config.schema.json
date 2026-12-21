@@ -1,0 +1,841 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UBack configuration",
+  "description": "TOML/JSON configuration for UBack. Unknown keys are tolerated where the runtime ignores them; source entries keep extra keys as overrides.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": [
+        "integer",
+        "string"
+      ],
+      "minimum": 1,
+      "pattern": "^[0-9]+$",
+      "description": "This UBack supports up to schema_version 1; newer ones are rejected."
+    },
+    "destinations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/destination"
+      }
+    },
+    "destination": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "smb_nas",
+            "s3"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "share": {
+          "type": "string"
+        },
+        "base_path": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "parallel_enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "smb": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "share": {
+          "type": "string"
+        },
+        "base_path": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "parallel_enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "s3": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "type": "string"
+        },
+        "bucket": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "access_key": {
+          "type": "string"
+        },
+        "secret_key": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "share": {
+          "type": "string"
+        },
+        "base_path": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "parallel_enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "device": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "whatsapp_key_env": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "whatsapp": {
+      "type": "object",
+      "properties": {
+        "backup_key_64": {
+          "type": "string"
+        },
+        "whatsapp_key": {
+          "type": "string"
+        },
+        "whatsapp_key_env": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "telegram": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "api_id": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "api_hash": {
+          "type": "string"
+        },
+        "phone_number": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "password": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "rclone": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "root": {
+          "type": "boolean"
+        },
+        "verify": {
+          "enum": [
+            "files",
+            "folder",
+            "none"
+          ]
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "rootservice": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "schedule": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "wifi_only": {
+          "type": "boolean"
+        },
+        "gallery_auto_sync": {
+          "type": "boolean"
+        },
+        "mode": {
+          "enum": [
+            "copy",
+            "crop"
+          ]
+        },
+        "home_ssid": {
+          "type": "string"
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scheduleJob"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "selections": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/selection"
+      }
+    },
+    "sources": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/sourceGroup"
+          }
+        },
+        "exporters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/exporter"
+          }
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/provider"
+          }
+        },
+        "defaults": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/sourceDefault"
+                  },
+                  {
+                    "required": [
+                      "type"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/sourceDefault"
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#"
+      }
+    },
+    "retention": {
+      "type": "object",
+      "properties": {
+        "services": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "whatsapp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contacts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "callLogs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "other": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "enable_telegram": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "destination": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "smb_nas",
+            "s3"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "share": {
+          "type": "string"
+        },
+        "base_path": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "parallel_enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "smb_nas"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "host",
+              "share"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "s3"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "host",
+              "share",
+              "username",
+              "password"
+            ]
+          }
+        }
+      ]
+    },
+    "exporter": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "app",
+            "folder",
+            "file",
+            "whatsapp",
+            "telegram"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "document",
+              "other"
+            ]
+          }
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "root": {
+          "type": "boolean"
+        },
+        "include_hidden": {
+          "type": "boolean"
+        },
+        "snapshot": {
+          "type": "boolean"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "media",
+              "databases",
+              "deltas"
+            ]
+          }
+        },
+        "app": {
+          "type": "string"
+        },
+        "formatter": {
+          "enum": [
+            "date",
+            "mirror",
+            "snapshot",
+            "flat",
+            "template"
+          ]
+        },
+        "template": {
+          "type": "string"
+        },
+        "retention": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": true
+    },
+    "provider": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "calllogs",
+            "contacts",
+            "folder",
+            "group",
+            "media",
+            "root",
+            "sms",
+            "telegramdatabase",
+            "whatsappdatabase",
+            "whatsappdatabasedelta"
+          ]
+        },
+        "parent": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "destination": {
+          "type": "string"
+        },
+        "media_types": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "document",
+              "other"
+            ]
+          }
+        },
+        "include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "include_hidden": {
+          "type": "boolean"
+        },
+        "enabled_by_default": {
+          "type": "boolean"
+        },
+        "settings": {
+          "type": "string"
+        },
+        "export": {
+          "$ref": "#/$defs/providerExport"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/providerVariant"
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "media",
+                  "folder",
+                  "root"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "paths"
+            ]
+          }
+        }
+      ]
+    },
+    "providerExport": {
+      "type": "object",
+      "properties": {
+        "formatter": {
+          "enum": [
+            "date",
+            "mirror",
+            "snapshot",
+            "flat",
+            "template"
+          ]
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "providerVariant": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string"
+        },
+        "formatter": {
+          "enum": [
+            "date",
+            "mirror",
+            "snapshot",
+            "flat",
+            "template"
+          ]
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sourceDefault": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "whatsapp_key": {
+          "type": "string"
+        },
+        "whatsapp_key_env": {
+          "type": "string"
+        },
+        "api_id": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "api_hash": {
+          "type": "string"
+        },
+        "phone_number": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "password": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "sourceGroup": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "scheduleJob": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "uniqueItems": true
+        },
+        "hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "minute": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 59
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "recent_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "selection": {
+          "type": "string"
+        },
+        "batch_limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_run_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mode": {
+          "enum": [
+            "copy",
+            "crop"
+          ]
+        },
+        "engine": {
+          "enum": [
+            "smb",
+            "rclone",
+            "rootservice"
+          ]
+        },
+        "rclone_root": {
+          "type": "boolean"
+        },
+        "rclone_args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rclone_verify": {
+          "enum": [
+            "files",
+            "folder",
+            "none"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "selection": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

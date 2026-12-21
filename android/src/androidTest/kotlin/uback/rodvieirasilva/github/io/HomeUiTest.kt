@@ -40,8 +40,8 @@ class HomeUiTest {
     @Test
     fun opensSettings() {
         compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("DEVICE").assertExists()
         compose.onNodeWithText("DESTINATIONS").assertExists()
-        compose.onNodeWithText("CHAT APPS & DEVICE").assertExists()
     }
 
     @Test

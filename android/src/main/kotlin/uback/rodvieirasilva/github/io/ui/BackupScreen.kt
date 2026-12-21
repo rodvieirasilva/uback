@@ -88,7 +88,10 @@ fun BackupScreen(
     }
     val selectedCount = effectiveEnabled.sumOf { countOf(stats, it) }
     val selectedBytes = effectiveEnabled.sumOf { bytesOf(stats, it) }
-    val running = (progress["state"] as? String) in setOf("running", "paused")
+    val scanning = progress["state"] == "running" && progress["stage"] == "scanning"
+    // Scanning has not claimed the run slot yet: keep the start action (its
+    // guard explains a run is in flight) instead of offering pause/stop.
+    val running = (progress["state"] as? String) in setOf("running", "paused") && !scanning
     val needsPermission = permissions["hasMedia"] != true || permissions["hasAllFiles"] != true
 
     val sources: @Composable () -> Unit = {
@@ -288,24 +291,17 @@ private fun RunCard(
             FilterChip(
                 selected = state.limitType == BackupLimit.TYPE_ALL,
                 onClick = { onStateChange(state.copy(limitType = BackupLimit.TYPE_ALL)) },
-                label = { Text("All") },
+                label = { Text(limitTypeLabel(BackupLimit.TYPE_ALL)) },
             )
             for (type in BackupLimit.types - BackupLimit.TYPE_ALL) {
                 FilterChip(
                     selected = state.limitType == type,
                     onClick = { onStateChange(state.copy(limitType = type)) },
-                    label = {
-                        Text(
-                            when (type) {
-                                BackupLimit.TYPE_FILES -> "Files"
-                                BackupLimit.TYPE_MEGABYTES -> "MB"
-                                else -> "Days"
-                            },
-                        )
-                    },
+                    label = { Text(limitTypeLabel(type)) },
                 )
             }
         }
+        InfoText("Files and MB take the oldest items first; days keeps the most recent ones.")
         if (state.limitType != BackupLimit.TYPE_ALL) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(UbackSpacing.sm),
@@ -486,8 +482,20 @@ private fun ProgressCard(progress: Map<String, Any?>) {
     }
 }
 
-private fun stateLabel(state: String, stage: String?): String = when (state) {
-    "running" -> "Backing up… ${stage ?: ""}".trim()
+/** Short chip labels that say which end of the library each limit keeps. */
+internal fun limitTypeLabel(type: String): String = when (type) {
+    BackupLimit.TYPE_FILES -> "Oldest files"
+    BackupLimit.TYPE_MEGABYTES -> "Oldest MB"
+    BackupLimit.TYPE_RECENT_DAYS -> "Recent days"
+    else -> "All"
+}
+
+internal fun stateLabel(state: String, stage: String?): String = when (state) {
+    "running" -> if (stage == "scanning") {
+        "Scanning sources…"
+    } else {
+        "Backing up… ${stage ?: ""}".trim()
+    }
     "paused" -> "Paused"
     "completed" -> "Completed"
     "cancelled" -> "Cancelled"
