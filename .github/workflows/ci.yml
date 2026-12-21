@@ -29,6 +29,12 @@ jobs:
       - name: Unit tests (with coverage gate)
         run: mise run coverage
 
+      - name: Code duplication
+        run: mise run dupes
+
+      - name: Script tests
+        run: mise run test-scripts
+
   build-apk:
     name: Build Android APKs
     needs: analyze-and-test
