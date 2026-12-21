@@ -225,15 +225,25 @@ private fun SourcesCard(
             onExpand = onToggleExpand,
             modifier = Modifier.fillMaxWidth(),
         )
+        // Only offer the chat mix when the configuration declares chat sources.
+        val hasChatSources = remember(tree) {
+            tree.any { node ->
+                node.leafIds.any { id ->
+                    id.startsWith("whatsapp") || id.startsWith("telegram")
+                }
+            }
+        }
         ActionRow {
             TextButton(
                 onClick = { onApplyPreset(SourcePresets.GALLERY) },
                 modifier = Modifier.testTag(TestKeys.PRESET_GALLERY),
             ) { Text("Gallery") }
-            TextButton(
-                onClick = { onApplyPreset(SourcePresets.GALLERY_CHATS) },
-                modifier = Modifier.testTag(TestKeys.PRESET_GALLERY_CHATS),
-            ) { Text("Gallery + chats") }
+            if (hasChatSources) {
+                TextButton(
+                    onClick = { onApplyPreset(SourcePresets.GALLERY_CHATS) },
+                    modifier = Modifier.testTag(TestKeys.PRESET_GALLERY_CHATS),
+                ) { Text("Gallery + chats") }
+            }
             TextButton(
                 onClick = onSelectAll,
                 modifier = Modifier.testTag(TestKeys.PRESET_EVERYTHING),
