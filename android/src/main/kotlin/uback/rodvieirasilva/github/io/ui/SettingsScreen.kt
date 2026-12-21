@@ -5,7 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.CoroutineScope
 import uback.rodvieirasilva.github.io.chat.telegram.TelegramConnectController
-import uback.rodvieirasilva.github.io.discovery.SourceTreeConfig
+import uback.rodvieirasilva.github.io.source.SourceTreeConfig
 import uback.rodvieirasilva.github.io.schedule.ScheduleController
 import uback.rodvieirasilva.github.io.settings.AppState
 import uback.rodvieirasilva.github.io.ui.components.InfoText

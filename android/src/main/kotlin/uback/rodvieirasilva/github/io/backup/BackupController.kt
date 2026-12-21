@@ -13,13 +13,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import uback.rodvieirasilva.github.io.backup.BackupForegroundService
-import uback.rodvieirasilva.github.io.backup.BackupItemPayload
-import uback.rodvieirasilva.github.io.backup.BackupJobRequest
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
-import uback.rodvieirasilva.github.io.discovery.DiscoveredMediaItem
-import uback.rodvieirasilva.github.io.SourceCatalog
+import uback.rodvieirasilva.github.io.model.DiscoveredMediaItem
 import uback.rodvieirasilva.github.io.discovery.MediaDiscovery
-import uback.rodvieirasilva.github.io.discovery.SourceTreeConfig
 import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.transfer.destinationType
 import uback.rodvieirasilva.github.io.settings.AppState
@@ -30,7 +28,7 @@ import uback.rodvieirasilva.github.io.settings.SelfExports
  * Native replacement for the old Dart BackupController: estimates source
  * stats, discovers items and drives [BackupForegroundService].
  */
-class BackupRunner(
+class BackupController(
     private val context: Context,
     private val prefs: AppPreferences,
 ) {

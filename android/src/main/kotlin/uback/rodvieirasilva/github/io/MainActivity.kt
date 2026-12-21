@@ -19,7 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
-import uback.rodvieirasilva.github.io.backup.BackupRunner
+import uback.rodvieirasilva.github.io.backup.BackupController
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
 import uback.rodvieirasilva.github.io.platform.FolderPickOutcome
 import uback.rodvieirasilva.github.io.platform.FolderPickerHelper
@@ -32,7 +32,7 @@ import uback.rodvieirasilva.github.io.ui.UBackApp
  */
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: AppPreferences
-    private lateinit var runner: BackupRunner
+    private lateinit var controller: BackupController
     private lateinit var requestPermissions: ActivityResultLauncher<Array<String>>
     private lateinit var pickFolder: ActivityResultLauncher<android.net.Uri?>
     private var folderCallback: ((String?) -> Unit)? = null
@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         prefs = AppPreferences(this)
-        runner = BackupRunner(applicationContext, prefs)
+        controller = BackupController(applicationContext, prefs)
         requestPermissions =
             registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 permissionState.value = currentPermissionState()
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
                     stateHolder.value = updated
                     prefs.save(updated)
                 },
-                runner = runner,
+                controller = controller,
                 permissions = permissions,
                 onRequestPermissions = ::requestRuntimePermissions,
                 onOpenAllFiles = ::openAllFilesSettings,
@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runner.dispose()
+        controller.dispose()
         super.onDestroy()
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import uback.rodvieirasilva.github.io.settings.CustomFolderEntry
 import uback.rodvieirasilva.github.io.ui.components.InfoText
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
+import uback.rodvieirasilva.github.io.ui.components.Field
 
 /** User-added source folders, each with optional export overrides. */
 @Composable

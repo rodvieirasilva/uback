@@ -23,8 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import uback.rodvieirasilva.github.io.SourceCatalog
-import uback.rodvieirasilva.github.io.backup.BackupRunner
-import uback.rodvieirasilva.github.io.backup.SourceTreeBuilder
+import uback.rodvieirasilva.github.io.backup.BackupController
+import uback.rodvieirasilva.github.io.source.SourceTreeBuilder
 import uback.rodvieirasilva.github.io.chat.telegram.TelegramConnectController
 import uback.rodvieirasilva.github.io.schedule.ScheduleController
 import uback.rodvieirasilva.github.io.settings.AppPreferences
@@ -36,7 +36,7 @@ import uback.rodvieirasilva.github.io.ui.theme.UbackTheme
 fun UBackApp(
     state: AppState,
     onStateChange: (AppState) -> Unit,
-    runner: BackupRunner,
+    controller: BackupController,
     permissions: Map<String, Boolean>,
     onRequestPermissions: () -> Unit,
     onOpenAllFiles: () -> Unit,
@@ -46,10 +46,10 @@ fun UBackApp(
     UbackTheme {
         var tab by rememberSaveable { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
-        val progress by runner.progress.collectAsState()
-        val stats by runner.stats.collectAsState()
-        val estimating by runner.estimating.collectAsState()
-        val message by runner.message.collectAsState()
+        val progress by controller.progress.collectAsState()
+        val stats by controller.stats.collectAsState()
+        val estimating by controller.estimating.collectAsState()
+        val message by controller.message.collectAsState()
         val context = LocalContext.current
         val prefs = remember { AppPreferences(context) }
         val scheduleController = remember { ScheduleController(context, prefs) }
@@ -101,7 +101,7 @@ fun UBackApp(
                     0 -> BackupScreen(
                         state = state,
                         onStateChange = onStateChange,
-                        runner = runner,
+                        controller = controller,
                         tree = tree,
                         stats = stats,
                         estimating = estimating,

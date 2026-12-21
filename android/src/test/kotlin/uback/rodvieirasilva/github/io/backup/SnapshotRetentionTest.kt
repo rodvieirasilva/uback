@@ -2,7 +2,7 @@ package uback.rodvieirasilva.github.io.backup
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 import uback.rodvieirasilva.github.io.settings.RetentionSettings
 
 class SnapshotRetentionTest {

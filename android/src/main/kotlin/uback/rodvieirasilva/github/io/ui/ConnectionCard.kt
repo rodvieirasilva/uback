@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import uback.rodvieirasilva.github.io.schedule.ScheduleController
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
 import kotlin.math.roundToInt
+import uback.rodvieirasilva.github.io.ui.components.Field
 
 /**
  * When a backup may run: network, charging and battery gates. The values live

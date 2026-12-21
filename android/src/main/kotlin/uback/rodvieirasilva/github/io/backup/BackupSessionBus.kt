@@ -1,33 +1,11 @@
 package uback.rodvieirasilva.github.io.backup
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ServiceInfo
-import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
-import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import java.io.File
-import java.time.Instant
-import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 
 object BackupSessionBus {
     private val mainHandler = Handler(Looper.getMainLooper())

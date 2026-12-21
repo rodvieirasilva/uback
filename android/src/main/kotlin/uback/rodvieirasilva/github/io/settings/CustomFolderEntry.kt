@@ -2,7 +2,7 @@ package uback.rodvieirasilva.github.io.settings
 
 import org.json.JSONArray
 import org.json.JSONObject
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 
 /**
  * A user-added folder: the native engine already treats any folder as a

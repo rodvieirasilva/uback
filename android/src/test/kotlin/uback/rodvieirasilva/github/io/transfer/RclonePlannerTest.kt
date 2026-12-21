@@ -1,10 +1,9 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.transfer
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uback.rodvieirasilva.github.io.backup.BackupItemPayload
-import uback.rodvieirasilva.github.io.transfer.RclonePlanner
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
 
 class RclonePlannerTest {
     private fun item(

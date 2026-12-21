@@ -14,6 +14,8 @@ import uback.rodvieirasilva.github.io.Timestamps
 import uback.rodvieirasilva.github.io.chat.telegram.TelegramDeltaExporter
 import uback.rodvieirasilva.github.io.chat.whatsapp.WhatsAppDeltaExporter
 import uback.rodvieirasilva.github.io.root.RootStaging
+import uback.rodvieirasilva.github.io.model.DiscoveredMediaItem
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 
 object MediaDiscovery {
 

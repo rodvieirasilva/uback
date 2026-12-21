@@ -1,9 +1,10 @@
 package uback.rodvieirasilva.github.io.backup
 
 import uback.rodvieirasilva.github.io.UbackLog
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 import uback.rodvieirasilva.github.io.settings.RetentionSettings
 import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 
 /**
  * Snapshot retention: maps a remote parent folder (one per source) to its keep

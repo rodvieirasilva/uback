@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.schedule
 
 import java.net.ServerSocket
 import java.net.Socket
@@ -7,7 +7,6 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uback.rodvieirasilva.github.io.schedule.HomeNetworkProbe
 
 class HomeNetworkProbeTest {
     @Test

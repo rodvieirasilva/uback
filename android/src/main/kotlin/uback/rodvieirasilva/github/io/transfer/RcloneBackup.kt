@@ -4,8 +4,8 @@ import android.content.Context
 import java.io.File
 import java.util.UUID
 import org.json.JSONObject
-import uback.rodvieirasilva.github.io.backup.BackupItemPayload
-import uback.rodvieirasilva.github.io.backup.BackupJobRequest
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 import uback.rodvieirasilva.github.io.root.RootStaging
 
 /** rclone settings resolved for one backup window (see [RcloneArgs] for precedence). */

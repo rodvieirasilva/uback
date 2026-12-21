@@ -2,7 +2,7 @@ package uback.rodvieirasilva.github.io.settings
 
 import android.content.Context
 import java.io.File
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 
 /**
  * UBack's own data as backup sources: the redacted settings JSON and the run

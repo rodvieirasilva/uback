@@ -34,6 +34,7 @@ import uback.rodvieirasilva.github.io.transfer.DestinationTester
 import uback.rodvieirasilva.github.io.transfer.destinationType
 import uback.rodvieirasilva.github.io.transfer.destinationTypes
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
+import uback.rodvieirasilva.github.io.ui.components.Field
 
 /**
  * Destination list: every enabled entry receives the same backup, in order.

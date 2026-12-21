@@ -1,19 +1,4 @@
-package uback.rodvieirasilva.github.io.discovery
-
-import android.Manifest
-import android.content.ContentUris
-import android.content.Context
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
-import android.provider.Settings
-import java.io.File
-import uback.rodvieirasilva.github.io.SourceCatalog
-import uback.rodvieirasilva.github.io.Timestamps
-import uback.rodvieirasilva.github.io.chat.telegram.TelegramDeltaExporter
-import uback.rodvieirasilva.github.io.chat.whatsapp.WhatsAppDeltaExporter
-import uback.rodvieirasilva.github.io.root.RootStaging
+package uback.rodvieirasilva.github.io.model
 
 data class DiscoveredMediaItem(
     val id: String,

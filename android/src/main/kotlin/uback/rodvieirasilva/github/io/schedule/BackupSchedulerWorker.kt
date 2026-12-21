@@ -11,11 +11,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uback.rodvieirasilva.github.io.UbackLog
 import uback.rodvieirasilva.github.io.backup.BackupForegroundService
-import uback.rodvieirasilva.github.io.backup.BackupItemPayload
-import uback.rodvieirasilva.github.io.backup.BackupJobRequest
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
 import uback.rodvieirasilva.github.io.backup.SnapshotRetention
-import uback.rodvieirasilva.github.io.discovery.DiscoveredMediaItem
+import uback.rodvieirasilva.github.io.model.DiscoveredMediaItem
 import uback.rodvieirasilva.github.io.discovery.MediaDiscovery
 import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.transfer.RcloneArgs

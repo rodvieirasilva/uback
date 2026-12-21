@@ -16,6 +16,7 @@ import org.json.JSONObject
 import uback.rodvieirasilva.github.io.Timestamps
 import uback.rodvieirasilva.github.io.UbackLog
 import uback.rodvieirasilva.github.io.root.RootStaging
+import uback.rodvieirasilva.github.io.model.DiscoveredMediaItem
 
 /**
  * Generates lightweight read-only snapshot files (Contacts `.vcf`, SMS `.json`, Call Logs `.json`)

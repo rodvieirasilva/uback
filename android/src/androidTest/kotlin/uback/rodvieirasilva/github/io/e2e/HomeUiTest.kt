@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.e2e
 
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -13,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import uback.rodvieirasilva.github.io.ui.TestKeys
+import uback.rodvieirasilva.github.io.MainActivity
 
 /** Compose UI smoke test: the native screens render and navigate. */
 @RunWith(AndroidJUnit4::class)

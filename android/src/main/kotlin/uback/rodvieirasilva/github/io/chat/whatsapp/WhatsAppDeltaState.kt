@@ -7,7 +7,7 @@ import android.os.Environment
 import java.io.File
 import uback.rodvieirasilva.github.io.Timestamps
 import uback.rodvieirasilva.github.io.UbackLog
-import uback.rodvieirasilva.github.io.discovery.DiscoveredMediaItem
+import uback.rodvieirasilva.github.io.model.DiscoveredMediaItem
 
 /**
  * Persists per-scope WhatsApp incremental delta watermarks.

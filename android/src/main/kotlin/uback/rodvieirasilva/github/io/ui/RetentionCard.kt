@@ -19,7 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import uback.rodvieirasilva.github.io.discovery.SourceTreeConfig
+import uback.rodvieirasilva.github.io.source.SourceTreeConfig
 import uback.rodvieirasilva.github.io.settings.RetentionSettings
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
 

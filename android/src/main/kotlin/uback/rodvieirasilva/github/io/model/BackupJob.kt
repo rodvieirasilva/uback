@@ -1,36 +1,8 @@
-package uback.rodvieirasilva.github.io.backup
+package uback.rodvieirasilva.github.io.model
+
 import uback.rodvieirasilva.github.io.transfer.RcloneRun
 import uback.rodvieirasilva.github.io.transfer.S3BackupClient
 import uback.rodvieirasilva.github.io.transfer.SmbConnectionConfig
-
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ServiceInfo
-import android.net.wifi.WifiManager
-import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.PowerManager
-import android.os.SystemClock
-import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import java.io.File
-import java.time.Instant
-import java.time.ZoneId
-import java.util.concurrent.atomic.AtomicBoolean
 
 data class BackupItemPayload(
     val id: String,
@@ -74,7 +46,7 @@ data class BackupJobRequest(
     val destinationLabel: String = "",
     /** False for intermediate destinations of a multi-destination run. */
     val notifyCompletion: Boolean = true,
-    /** True when a scheduler worker claimed [BackupSessionBus.isRunning] for this request. */
+    /** True when a scheduler worker claimed the running slot for this request. */
     val claimedSlot: Boolean = false,
     /** rclone engine settings when the window opts in (null = smbj). */
     val rclone: RcloneRun? = null,

@@ -1,6 +1,6 @@
 package uback.rodvieirasilva.github.io.transfer
 
-import uback.rodvieirasilva.github.io.backup.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
 
 /**
  * Groups backup items into as few rclone invocations as possible: one per source

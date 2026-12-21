@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io.ui
+package uback.rodvieirasilva.github.io.ui.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import uback.rodvieirasilva.github.io.ui.components.SectionHeader
 
 /** Kept as the short call-site name; the style lives in [SectionHeader]. */
 @Composable

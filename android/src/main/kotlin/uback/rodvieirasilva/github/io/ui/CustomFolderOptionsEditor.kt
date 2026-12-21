@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import uback.rodvieirasilva.github.io.settings.CustomFolderEntry
 import uback.rodvieirasilva.github.io.settings.RetentionSettings
 import uback.rodvieirasilva.github.io.transfer.RemoteFormatter
+import uback.rodvieirasilva.github.io.ui.components.Field
 
 private val formatterLabels: List<Pair<String, String>> = listOf(
     "" to "Default (by media date)",

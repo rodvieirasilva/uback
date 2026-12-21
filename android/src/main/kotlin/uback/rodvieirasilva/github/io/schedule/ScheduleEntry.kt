@@ -2,7 +2,7 @@ package uback.rodvieirasilva.github.io.schedule
 
 import org.json.JSONArray
 import org.json.JSONObject
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 import uback.rodvieirasilva.github.io.transfer.S3BackupClient
 import uback.rodvieirasilva.github.io.transfer.SmbConnectionConfig
 

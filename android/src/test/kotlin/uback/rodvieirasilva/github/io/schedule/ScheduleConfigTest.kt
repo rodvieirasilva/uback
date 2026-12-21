@@ -1,12 +1,10 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.schedule
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
-import uback.rodvieirasilva.github.io.schedule.ScheduleConfig
-import uback.rodvieirasilva.github.io.schedule.ScheduleEntry
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 
 class ScheduleConfigTest {
     @Test

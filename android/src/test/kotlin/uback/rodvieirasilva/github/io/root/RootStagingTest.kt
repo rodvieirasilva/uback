@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.root
 
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import uback.rodvieirasilva.github.io.root.RootStaging
 
 class RootStagingTest {
     @get:Rule

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import uback.rodvieirasilva.github.io.settings.SavedSelection
 import uback.rodvieirasilva.github.io.ui.components.InfoText
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
+import uback.rodvieirasilva.github.io.ui.components.Field
 
 /**
  * Named source selections. A selection bound to a schedule window cannot be

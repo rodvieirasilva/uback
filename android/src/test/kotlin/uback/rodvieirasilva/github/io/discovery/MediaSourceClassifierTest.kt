@@ -1,11 +1,9 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.discovery
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import uback.rodvieirasilva.github.io.discovery.ClassifiedSource
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
-import uback.rodvieirasilva.github.io.discovery.MediaSourceClassifier
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 
 /**
  * Characterization tests for the built-in source catalog.

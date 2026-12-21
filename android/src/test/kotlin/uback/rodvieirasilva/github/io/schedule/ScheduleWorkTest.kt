@@ -1,11 +1,9 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.schedule
 
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import uback.rodvieirasilva.github.io.schedule.ScheduleEntry
-import uback.rodvieirasilva.github.io.schedule.ScheduleWork
 
 class ScheduleWorkTest {
     private val zone = ZoneId.of("UTC")

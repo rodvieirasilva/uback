@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import uback.rodvieirasilva.github.io.SourceCatalog
-import uback.rodvieirasilva.github.io.backup.SourceNode
+import uback.rodvieirasilva.github.io.source.SourceNode
 import uback.rodvieirasilva.github.io.formatBytes
 
 /** Every row reserves the chevron slot, so checkboxes align at the same depth. */

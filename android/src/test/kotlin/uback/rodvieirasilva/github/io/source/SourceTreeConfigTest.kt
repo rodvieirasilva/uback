@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io.discovery
+package uback.rodvieirasilva.github.io.source
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

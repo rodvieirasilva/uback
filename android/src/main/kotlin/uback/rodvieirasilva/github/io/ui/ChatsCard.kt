@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import kotlinx.coroutines.CoroutineScope
 import uback.rodvieirasilva.github.io.chat.telegram.TelegramConnectController
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
+import uback.rodvieirasilva.github.io.ui.components.Field
 
 /**
  * Chat integrations. The whole group is hidden when the configuration declares

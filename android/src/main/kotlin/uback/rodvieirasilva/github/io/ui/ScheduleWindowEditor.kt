@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import uback.rodvieirasilva.github.io.schedule.ScheduleEntry
 import uback.rodvieirasilva.github.io.settings.SavedSelection
+import uback.rodvieirasilva.github.io.ui.components.Field
 
 private val weekdayLabels = listOf("M", "T", "W", "T", "F", "S", "S")
 private val weekdayNames = listOf(

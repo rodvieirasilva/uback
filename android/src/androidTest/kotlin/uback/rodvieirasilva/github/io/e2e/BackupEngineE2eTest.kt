@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.e2e
 
 import uback.rodvieirasilva.github.io.settings.AppPreferences
 import uback.rodvieirasilva.github.io.settings.SelfExports
@@ -14,10 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import uback.rodvieirasilva.github.io.backup.BackupForegroundService
-import uback.rodvieirasilva.github.io.backup.BackupItemPayload
-import uback.rodvieirasilva.github.io.backup.BackupJobRequest
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 import uback.rodvieirasilva.github.io.discovery.MediaDiscovery
 import uback.rodvieirasilva.github.io.discovery.MediaSourceClassifier
 import uback.rodvieirasilva.github.io.transfer.MediaCleaner
@@ -25,6 +25,8 @@ import uback.rodvieirasilva.github.io.transfer.S3BackupClient
 import uback.rodvieirasilva.github.io.transfer.SmbConnectionConfig
 import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
 import uback.rodvieirasilva.github.io.transfer.TransferOutcome
+import uback.rodvieirasilva.github.io.SourceCatalog
+import uback.rodvieirasilva.github.io.UbackLog
 
 /**
  * Instrumented E2E of the backup engine on a device with the seeded media and

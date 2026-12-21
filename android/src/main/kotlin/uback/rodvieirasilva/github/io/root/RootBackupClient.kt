@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io.transfer
+package uback.rodvieirasilva.github.io.root
 
 import android.content.ComponentName
 import android.content.Context
@@ -15,9 +15,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uback.rodvieirasilva.github.io.IBackupCallback
 import uback.rodvieirasilva.github.io.IBackupRootService
-import uback.rodvieirasilva.github.io.backup.BackupItemPayload
-import uback.rodvieirasilva.github.io.backup.BackupJobRequest
-import uback.rodvieirasilva.github.io.backup.BackupRootService
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
 
 /**

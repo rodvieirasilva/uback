@@ -3,7 +3,7 @@ package uback.rodvieirasilva.github.io.backup
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class BackupRunnerProgressTest {
+class BackupControllerProgressTest {
 
     @Test
     fun `scanning progress is visible before discovery`() {

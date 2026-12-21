@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 import uback.rodvieirasilva.github.io.UbackLog
 import uback.rodvieirasilva.github.io.backup.BackupSessionBus
-import uback.rodvieirasilva.github.io.discovery.CustomFolderSpec
+import uback.rodvieirasilva.github.io.model.CustomFolderSpec
 
 /**
  * Materializes root-only source folders (e.g. `/data/adb` services) into the app cache.

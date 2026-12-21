@@ -1,33 +1,27 @@
 package uback.rodvieirasilva.github.io.backup
 import uback.rodvieirasilva.github.io.transfer.MediaCleaner
 import uback.rodvieirasilva.github.io.root.RootStaging
-import uback.rodvieirasilva.github.io.chat.telegram.TelegramDeltaExporter
-import uback.rodvieirasilva.github.io.chat.whatsapp.WhatsAppDeltaState
 import uback.rodvieirasilva.github.io.transfer.TransferOutcome
+import uback.rodvieirasilva.github.io.transfer.VerifiedItemFinalizer
 import uback.rodvieirasilva.github.io.transfer.RcloneBackup
-import uback.rodvieirasilva.github.io.transfer.RootBackupClient
-import uback.rodvieirasilva.github.io.transfer.RemoteStateSync
+import uback.rodvieirasilva.github.io.root.RootBackupClient
+import uback.rodvieirasilva.github.io.root.BackupRootService
+import uback.rodvieirasilva.github.io.transfer.state.ExecutionHistory
+import uback.rodvieirasilva.github.io.transfer.state.RemoteStateSync
 import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
 import uback.rodvieirasilva.github.io.UbackLog
 import uback.rodvieirasilva.github.io.formatBytes
 import uback.rodvieirasilva.github.io.formatDuration
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,7 +33,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
-import java.util.concurrent.atomic.AtomicBoolean
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 
 class BackupForegroundService : Service() {
 
@@ -323,9 +318,9 @@ class BackupForegroundService : Service() {
         fun recordExecutionSummary(status: String) {
             finalRunStatus = status
             val finishedAtMs = System.currentTimeMillis()
-            RemoteStateSync.recordExecution(
+            ExecutionHistory.recordExecution(
                 applicationContext,
-                RemoteStateSync.ExecutionSummary(
+                ExecutionHistory.ExecutionSummary(
                     startedAtMs = runStartedAtMs,
                     finishedAtMs = finishedAtMs,
                     durationMs = currentElapsedMs(),
@@ -467,40 +462,29 @@ class BackupForegroundService : Service() {
                         }
                         // Same post-upload duties as the smbj loop below, deferred
                         // while another destination still needs the same files.
-                        if (request.holdLocalState) {
-                            emitProgress(state = "running", stage = "rclone", currentFile = item.fileName)
-                            return@run
-                        }
-                        if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
-                            WhatsAppDeltaState.commitFromDeltaFile(
-                                context = applicationContext,
-                                scope = item.deltaScope,
-                                deltaFile = File(item.localPath),
-                                fallbackMaxRowId = item.deltaMaxRowId,
-                            )
-                        }
-                        if (item.id.startsWith("telegram_delta_")) {
-                            TelegramDeltaExporter.commitWatermark(applicationContext, item.id)
-                        }
-                        if (item.isSnapshot) {
-                            runCatching { File(item.localPath).delete() }
-                        } else if (request.mode == "crop" && !item.isReadOnly) {
-                            if (rclone.root) {
-                                // Root-owned sources can only be removed through su - and
-                                // only now that the copy has been read back and verified.
-                                ProcessBuilder(
-                                    "su",
-                                    "-c",
-                                    "rm -f -- ${RootStaging.shellQuote(item.localPath)}",
-                                ).start().waitFor()
-                            } else {
-                                MediaCleaner.deleteVerifiedFile(
-                                    applicationContext,
-                                    item.localPath,
-                                    item.contentUri,
-                                )
-                            }
-                        }
+                        VerifiedItemFinalizer.finalize(
+                            context = applicationContext,
+                            item = item,
+                            mode = request.mode,
+                            holdLocalState = request.holdLocalState,
+                            deleteLocal = { payload ->
+                                if (rclone.root) {
+                                    // Root-owned sources can only be removed through su - and
+                                    // only now that the copy has been read back and verified.
+                                    ProcessBuilder(
+                                        "su",
+                                        "-c",
+                                        "rm -f -- ${RootStaging.shellQuote(payload.localPath)}",
+                                    ).start().waitFor() == 0
+                                } else {
+                                    MediaCleaner.deleteVerifiedFile(
+                                        applicationContext,
+                                        payload.localPath,
+                                        payload.contentUri,
+                                    )
+                                }
+                            },
+                        )
                         emitProgress(state = "running", stage = "rclone", currentFile = item.fileName)
                     },
                 )
@@ -616,10 +600,10 @@ class BackupForegroundService : Service() {
                     // The file is already on this destination: run the normal
                     // post-verification duties (temp cleanup, watermark commit,
                     // crop deletion is still gated by mode/read-only).
-                    BackupRunners.finalizeVerifiedItem(
+                    VerifiedItemFinalizer.finalize(
                         context = applicationContext,
-                        mode = request.mode,
                         item = item,
+                        mode = request.mode,
                         holdLocalState = request.holdLocalState,
                     )
                     skipped++
@@ -677,68 +661,40 @@ class BackupForegroundService : Service() {
 
                     // Commit incremental WhatsApp/Telegram delta watermark STRICTLY AFTER verified upload.
                     // While another destination is pending, keep the files and cursors untouched.
-                    var deltaCommitted = false
-                    if (request.holdLocalState) {
-                        when (result.outcome) {
-                            TransferOutcome.TRANSFERRED_VERIFIED -> transferred++
-                            TransferOutcome.SKIPPED_ALREADY_VERIFIED -> skipped++
-                        }
-                        completedBytes += item.sizeBytes
-                        emitProgress(state = "running", stage = "verified", currentFile = item.fileName)
-                        continue
-                    }
-                    if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
-                        WhatsAppDeltaState.commitFromDeltaFile(
-                            context = applicationContext,
-                            scope = item.deltaScope,
-                            deltaFile = File(item.localPath),
-                            fallbackMaxRowId = item.deltaMaxRowId,
-                        )
-                        deltaCommitted = true
-                    }
-                    if (item.id.startsWith("telegram_delta_")) {
-                        TelegramDeltaExporter.commitWatermark(applicationContext, item.id)
-                        deltaCommitted = true
-                    }
-                    if (deltaCommitted) {
-                        RemoteStateSync.pushStateToSmb(
-                            context = applicationContext,
-                            smbClient = smbClient,
-                            basePath = request.smbConfig.basePath,
-                            deviceFolder = request.deviceFolder,
-                        )
-                    }
-
-                    // Snapshot & delta temp files live in app cache — always remove temp file after verified upload,
-                    // never touching actual Android Contacts / SMS / Call Logs or WhatsApp .crypt15 files even in Crop Mode.
-                    // Read-only sources (e.g., WhatsApp Databases & Backups) are NEVER deleted locally.
-                    if (item.isSnapshot) {
-                        runCatching { File(item.localPath).delete() }
-                    } else if (request.mode == "crop" && !item.isReadOnly) {
-                        // Strict Deletion Gate (Crop Mode): delete ONLY after full SHA-256 verification succeeded!
-                        emitProgress(
-                            state = "running",
-                            stage = "cleaning_up",
-                            currentFile = item.fileName,
-                            inFlightBytes = item.sizeBytes,
-                        )
-                        val deleted = MediaCleaner.deleteVerifiedFile(
-                            context = applicationContext,
-                            localPath = item.localPath,
-                            contentUriStr = item.contentUri,
-                        )
-                        if (!deleted) {
-                            errors.add(
-                                mapOf(
-                                    "fileName" to item.fileName,
-                                    "message" to "Verified on NAS, but failed to delete local file (grant All Files Access).",
-                                ),
+                    val finalized = VerifiedItemFinalizer.finalize(
+                        context = applicationContext,
+                        item = item,
+                        mode = request.mode,
+                        holdLocalState = request.holdLocalState,
+                        onStateCommitted = {
+                            RemoteStateSync.pushStateToSmb(
+                                context = applicationContext,
+                                smbClient = smbClient,
+                                basePath = request.smbConfig.basePath,
+                                deviceFolder = request.deviceFolder,
                             )
-                            failed++
-                            completedBytes += item.sizeBytes
-                            emitProgress(state = "running", stage = "verifying", currentFile = item.fileName)
-                            continue
-                        }
+                        },
+                        onBeforeDelete = {
+                            // Strict Deletion Gate (Crop Mode): delete ONLY after full SHA-256 verification succeeded!
+                            emitProgress(
+                                state = "running",
+                                stage = "cleaning_up",
+                                currentFile = item.fileName,
+                                inFlightBytes = item.sizeBytes,
+                            )
+                        },
+                    )
+                    if (finalized.deletionAttempted && !finalized.deletionSucceeded) {
+                        errors.add(
+                            mapOf(
+                                "fileName" to item.fileName,
+                                "message" to "Verified on NAS, but failed to delete local file (grant All Files Access).",
+                            ),
+                        )
+                        failed++
+                        completedBytes += item.sizeBytes
+                        emitProgress(state = "running", stage = "verifying", currentFile = item.fileName)
+                        continue
                     }
 
                     when (result.outcome) {

@@ -1,10 +1,7 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.schedule
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import uback.rodvieirasilva.github.io.schedule.ScheduleDecision
-import uback.rodvieirasilva.github.io.schedule.ScheduleDecisionEngine
-import uback.rodvieirasilva.github.io.schedule.ScheduleDecisionInput
 
 class ScheduleDecisionTest {
     private fun input(

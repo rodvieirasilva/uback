@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uback.rodvieirasilva.github.io.formatBytes
-import uback.rodvieirasilva.github.io.transfer.RemoteStateSync
+import uback.rodvieirasilva.github.io.transfer.state.ExecutionHistory
 import uback.rodvieirasilva.github.io.ui.components.InfoText
 import uback.rodvieirasilva.github.io.ui.components.SectionCard
 import java.text.SimpleDateFormat
@@ -27,9 +27,9 @@ import java.util.Locale
 internal fun HistoryCard() {
     val context = LocalContext.current
     // SharedPreferences is disk I/O: never read it on the composition thread.
-    var history by remember { mutableStateOf<RemoteStateSync.History?>(null) }
+    var history by remember { mutableStateOf<ExecutionHistory.History?>(null) }
     LaunchedEffect(Unit) {
-        history = withContext(Dispatchers.IO) { RemoteStateSync.history(context) }
+        history = withContext(Dispatchers.IO) { ExecutionHistory.history(context) }
     }
     val snapshot = history ?: return
     SectionCard(title = "BACKUP HISTORY") {

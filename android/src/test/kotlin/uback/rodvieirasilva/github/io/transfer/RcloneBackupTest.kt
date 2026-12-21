@@ -1,11 +1,10 @@
-package uback.rodvieirasilva.github.io
+package uback.rodvieirasilva.github.io.transfer
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uback.rodvieirasilva.github.io.transfer.RcloneBackup
 
 class RcloneBackupTest {
     @Test

@@ -9,7 +9,7 @@ import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
 import uback.rodvieirasilva.github.io.Timestamps
 import uback.rodvieirasilva.github.io.UbackLog
-import uback.rodvieirasilva.github.io.discovery.DiscoveredMediaItem
+import uback.rodvieirasilva.github.io.model.DiscoveredMediaItem
 
 /**
  * Exports full-history & incremental Telegram chat data (`message_id > watermark` per chat)

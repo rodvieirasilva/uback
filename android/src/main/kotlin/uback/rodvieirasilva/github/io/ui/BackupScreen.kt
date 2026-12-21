@@ -42,9 +42,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import uback.rodvieirasilva.github.io.backup.BackupLimit
-import uback.rodvieirasilva.github.io.backup.BackupRunner
-import uback.rodvieirasilva.github.io.backup.SourceNode
-import uback.rodvieirasilva.github.io.backup.SourcePresets
+import uback.rodvieirasilva.github.io.backup.BackupController
+import uback.rodvieirasilva.github.io.source.SourceNode
+import uback.rodvieirasilva.github.io.source.SourcePresets
 import uback.rodvieirasilva.github.io.formatBytes
 import uback.rodvieirasilva.github.io.formatDuration
 import uback.rodvieirasilva.github.io.settings.AppState
@@ -65,7 +65,7 @@ private const val PER_FILE_BAR_DELAY_MS = 5_000L
 fun BackupScreen(
     state: AppState,
     onStateChange: (AppState) -> Unit,
-    runner: BackupRunner,
+    controller: BackupController,
     tree: List<SourceNode>,
     stats: Map<String, Map<String, Any>>,
     estimating: Boolean,
@@ -80,7 +80,7 @@ fun BackupScreen(
     // customises it, top-level groups start expanded.
     val defaultExpanded = remember(tree) { tree.map { it.id }.toSet() }
     val expanded = state.expandedSources ?: defaultExpanded
-    LaunchedEffect(Unit) { runner.refreshStats() }
+    LaunchedEffect(Unit) { controller.refreshStats() }
     val allLeaves = remember(tree) { tree.flatMap { it.leafIds }.toSet() }
     // The shipped config may hide sources: never count or toggle invisible ones.
     val effectiveEnabled = remember(state.enabledSources, allLeaves) {
@@ -118,7 +118,7 @@ fun BackupScreen(
                     ),
                 )
             },
-            onRefresh = { scope.launch { runner.refreshStats() } },
+            onRefresh = { scope.launch { controller.refreshStats() } },
             onSelectAll = { onStateChange(state.copy(enabledSources = allLeaves)) },
             onApplyPreset = { preset ->
                 onStateChange(
@@ -136,11 +136,11 @@ fun BackupScreen(
             running = running,
             progress = progress,
             message = message,
-            onStart = { scope.launch { runner.start() } },
-            onPause = { runner.pause() },
-            onResume = { runner.resume() },
-            onStop = { runner.stop() },
-            onRetry = { scope.launch { runner.retryPending() } },
+            onStart = { scope.launch { controller.start() } },
+            onPause = { controller.pause() },
+            onResume = { controller.resume() },
+            onStop = { controller.stop() },
+            onRetry = { scope.launch { controller.retryPending() } },
         )
         ProgressCard(progress)
     }

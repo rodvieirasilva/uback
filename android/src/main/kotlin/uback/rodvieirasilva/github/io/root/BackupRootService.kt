@@ -1,4 +1,4 @@
-package uback.rodvieirasilva.github.io.backup
+package uback.rodvieirasilva.github.io.root
 
 import android.content.Intent
 import android.os.IBinder
@@ -10,12 +10,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uback.rodvieirasilva.github.io.IBackupCallback
 import uback.rodvieirasilva.github.io.IBackupRootService
-import uback.rodvieirasilva.github.io.chat.telegram.TelegramDeltaExporter
-import uback.rodvieirasilva.github.io.chat.whatsapp.WhatsAppDeltaState
-import uback.rodvieirasilva.github.io.transfer.MediaCleaner
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
 import uback.rodvieirasilva.github.io.transfer.SmbConnectionConfig
 import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
 import uback.rodvieirasilva.github.io.transfer.TransferOutcome
+import uback.rodvieirasilva.github.io.transfer.VerifiedItemFinalizer
 
 /**
  * Backup engine running inside the libsu root process (`app_process` + AIDL).
@@ -130,23 +129,12 @@ class BackupRootService : RootService() {
 
     /** Post-transfer duties - only ever called after the SHA-256 read-back passed. */
     private fun finalizeItem(item: BackupItemPayload, mode: String) {
-        if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
-            WhatsAppDeltaState.commitFromDeltaFile(
-                context = applicationContext,
-                scope = item.deltaScope,
-                deltaFile = File(item.localPath),
-                fallbackMaxRowId = item.deltaMaxRowId,
-            )
-        }
-        if (item.id.startsWith("telegram_delta_")) {
-            TelegramDeltaExporter.commitWatermark(applicationContext, item.id)
-        }
-        if (item.isSnapshot) {
-            runCatching { File(item.localPath).delete() }
-        } else if (mode == "crop" && !item.isReadOnly) {
-            // Running as root: verified root-owned sources can be deleted directly.
-            MediaCleaner.deleteVerifiedFile(applicationContext, item.localPath, item.contentUri)
-        }
+        // Running as root: verified root-owned sources can be deleted directly.
+        VerifiedItemFinalizer.finalize(
+            context = applicationContext,
+            item = item,
+            mode = mode,
+        )
     }
 
     private fun emitProgress(processed: Int, total: Int, bytesDone: Long, currentFile: String) {

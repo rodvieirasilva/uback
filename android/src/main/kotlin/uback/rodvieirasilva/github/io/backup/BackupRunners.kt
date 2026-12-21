@@ -7,13 +7,13 @@ import java.time.ZoneId
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import uback.rodvieirasilva.github.io.UbackLog
-import uback.rodvieirasilva.github.io.chat.telegram.TelegramDeltaExporter
-import uback.rodvieirasilva.github.io.chat.whatsapp.WhatsAppDeltaState
-import uback.rodvieirasilva.github.io.transfer.MediaCleaner
-import uback.rodvieirasilva.github.io.transfer.RemoteStateSync
+import uback.rodvieirasilva.github.io.transfer.state.RemoteStateSync
 import uback.rodvieirasilva.github.io.transfer.S3BackupClient
 import uback.rodvieirasilva.github.io.transfer.SmbTransferClient
 import uback.rodvieirasilva.github.io.transfer.TransferOutcome
+import uback.rodvieirasilva.github.io.transfer.VerifiedItemFinalizer
+import uback.rodvieirasilva.github.io.model.BackupItemPayload
+import uback.rodvieirasilva.github.io.model.BackupJobRequest
 
 /**
  * Modular transfer runners extracted from [BackupForegroundService] to keep each file focused
@@ -33,31 +33,6 @@ object BackupRunners {
         val onCompleted: (deadlineReached: Boolean) -> Unit,
         val onTouchActivity: () -> Unit,
     )
-
-    fun finalizeVerifiedItem(
-        context: Context,
-        mode: String,
-        item: BackupItemPayload,
-        holdLocalState: Boolean = false,
-    ) {
-        if (holdLocalState) return
-        if (!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) {
-            WhatsAppDeltaState.commitFromDeltaFile(
-                context = context,
-                scope = item.deltaScope,
-                deltaFile = File(item.localPath),
-                fallbackMaxRowId = item.deltaMaxRowId,
-            )
-        }
-        if (item.id.startsWith("telegram_delta_")) {
-            TelegramDeltaExporter.commitWatermark(context, item.id)
-        }
-        if (item.isSnapshot) {
-            runCatching { File(item.localPath).delete() }
-        } else if (mode == "crop" && !item.isReadOnly) {
-            MediaCleaner.deleteVerifiedFile(context, item.localPath, item.contentUri)
-        }
-    }
 
     fun runS3Backup(
         context: Context,
@@ -111,13 +86,15 @@ object BackupRunners {
                     onProgress = { copied -> cb.onItemProgress(item.fileName, "uploading", copied) },
                     isCancelled = { BackupSessionBus.cancelRequested.get() },
                 )
-                finalizeVerifiedItem(context, request.mode, item, request.holdLocalState)
-                if (!request.holdLocalState &&
-                    ((!item.deltaScope.isNullOrBlank() && item.deltaMaxRowId > 0L) ||
-                        item.id.startsWith("telegram_delta_"))
-                ) {
-                    RemoteStateSync.pushStateToS3(context, s3Cfg, request.deviceFolder)
-                }
+                VerifiedItemFinalizer.finalize(
+                    context = context,
+                    item = item,
+                    mode = request.mode,
+                    holdLocalState = request.holdLocalState,
+                    onStateCommitted = {
+                        RemoteStateSync.pushStateToS3(context, s3Cfg, request.deviceFolder)
+                    },
+                )
                 cb.onItemVerified(item, outcome.skipped)
             } catch (_: InterruptedException) {
                 cb.onCancelled(item.fileName)
@@ -176,7 +153,12 @@ object BackupRunners {
                                     onBytesProgress = {},
                                     isCancelled = { BackupSessionBus.cancelRequested.get() },
                                 )
-                                finalizeVerifiedItem(context, request.mode, item, request.holdLocalState)
+                                VerifiedItemFinalizer.finalize(
+                                    context = context,
+                                    item = item,
+                                    mode = request.mode,
+                                    holdLocalState = request.holdLocalState,
+                                )
                                 synchronized(counterLock) {
                                     cb.onTouchActivity()
                                     cb.onItemVerified(item, result.outcome == TransferOutcome.SKIPPED_ALREADY_VERIFIED)
