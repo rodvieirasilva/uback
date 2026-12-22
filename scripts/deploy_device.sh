@@ -2,6 +2,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/constants.sh
+source "$REPO_ROOT/scripts/lib/constants.sh"
 BUILD_MODE="${1:-debug}" # debug or release
 
 # Detect first non-emulator connected ADB device (e.g., Samsung via Wireless ADB)
@@ -33,5 +35,5 @@ echo "==> Installing $APK_PATH to $DEVICE_ID..."
 adb -s "$DEVICE_ID" install -r "$APK_PATH"
 
 echo "==> Launching UBack on $DEVICE_ID..."
-adb -s "$DEVICE_ID" shell monkey -p uback.rodvieirasilva.github.io -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+adb -s "$DEVICE_ID" shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 echo "==> Done! UBack installed and launched on $DEVICE_ID."

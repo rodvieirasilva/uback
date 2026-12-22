@@ -1,0 +1,16 @@
+# Clean demo defaults for docs/screenshots: never the real config.
+# Rendered by scripts/update_screenshots.sh into the gitignored native asset.
+[device]
+folder = "my-phone"
+
+[[destinations]]
+type = "smb_nas"
+name = "NAS"
+enabled = true
+host = "192.168.1.100"
+port = 445
+share = "safe"
+base_path = "local/phone"
+username = "backup-user"
+password = "demo-pass"
+domain = ""

@@ -2,43 +2,32 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/emulator.sh
+source "$REPO_ROOT/scripts/lib/emulator.sh"
 AVD_NAME="${UBACK_AVD_NAME:-uback_test_avd}"
+LOG_FILE="${UBACK_EMULATOR_LOG:-/tmp/uback-emulator.log}"
 CMD="${1:-status}"
-
-find_emulator() {
-  adb devices | awk 'NR>1 && $2=="device" && $1 ~ /^emulator-/ {print $1; exit}'
-}
 
 case "$CMD" in
   start)
     bash "$REPO_ROOT/scripts/ensure_avd.sh"
-    EXISTING="$(find_emulator)"
+    EXISTING="$(find_serial)"
     if [[ -n "$EXISTING" ]]; then
       echo "Emulator already running: $EXISTING"
       exit 0
     fi
     echo "Starting persistent headless emulator ($AVD_NAME)..."
-    setsid nohup emulator -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim \
-      -gpu swiftshader_indirect -no-snapshot-save \
-      >/tmp/uback-emulator.log 2>&1 </dev/null &
-    for _ in $(seq 1 90); do
-      EMU="$(find_emulator)"
-      if [[ -n "$EMU" ]]; then
-        adb -s "$EMU" wait-for-device
-        for _ in $(seq 1 90); do
-          [[ "$(adb -s "$EMU" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]] && break
-          sleep 2
-        done
-        echo "Emulator ready: $EMU (will stay running until 'mise run emulator-stop')"
-        exit 0
-      fi
-      sleep 2
-    done
-    echo "ERROR: Emulator failed to start. See /tmp/uback-emulator.log" >&2
-    exit 1
+    start_headless "$LOG_FILE" detach
+    EMU="$(wait_for_serial 90)"
+    if [[ -z "$EMU" ]]; then
+      echo "ERROR: Emulator failed to start. See $LOG_FILE" >&2
+      exit 1
+    fi
+    wait_for_boot "$EMU" 90
+    echo "Emulator ready: $EMU (will stay running until 'mise run emulator-stop')"
     ;;
   stop)
-    EMU="$(find_emulator)"
+    EMU="$(find_serial)"
     if [[ -z "$EMU" ]]; then
       echo "No running emulator found."
       exit 0
@@ -47,7 +36,7 @@ case "$CMD" in
     echo "Stopped emulator: $EMU"
     ;;
   status)
-    EMU="$(find_emulator)"
+    EMU="$(find_serial)"
     if [[ -n "$EMU" ]]; then
       echo "Running: $EMU"
     else

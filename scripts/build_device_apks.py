@@ -26,24 +26,14 @@ import sys
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 import parse_config  # noqa: E402
+from lib import credentials  # noqa: E402
 
 KEY_ENV_PREFIX = "WHATSAPP_64DIGI_"
-ENV_LINE_RE = re.compile(r"^(?:export\s+)?(WHATSAPP_64DIGI_[A-Za-z0-9_]+)\s*=\s*(.+)$")
 PHONE_CONFIG_RE = re.compile(r"^config\.(?P<phone>[A-Za-z0-9_-]+)\.local\.toml$")
 
 
 def load_whatsapp_key_envs(credentials_path: Path | None) -> dict[str, str]:
-    found: dict[str, str] = {}
-    if credentials_path and credentials_path.exists():
-        for raw_line in credentials_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            m = ENV_LINE_RE.match(line)
-            if m:
-                val = m.group(2).strip().strip('"').strip("'")
-                if val:
-                    found[m.group(1)] = val
+    found = credentials.load_prefixed_env(credentials_path, KEY_ENV_PREFIX)
     for k, v in os.environ.items():
         if k.startswith(KEY_ENV_PREFIX) and v.strip():
             found[k] = v.strip()
@@ -219,9 +209,7 @@ def main() -> int:
                 env=env,
                 check=True,
             )
-            defines_path = (
-                repo_root / "android" / "src" / "main" / "assets" / "uback-defaults.json"
-            )
+            defines_path = repo_root / constants.DEFAULTS_ASSET
             defines = (
                 json.loads(defines_path.read_text(encoding="utf-8"))
                 if defines_path.exists()

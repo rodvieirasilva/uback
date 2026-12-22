@@ -17,6 +17,8 @@ import socketserver
 from pathlib import Path
 from urllib.parse import unquote
 
+from lib import constants
+
 
 class S3Handler(http.server.BaseHTTPRequestHandler):
     root_dir: Path
@@ -99,7 +101,7 @@ class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=9009)
+    parser.add_argument("--port", type=int, default=constants.E2E_S3_PORT)
     parser.add_argument("--dir", required=True)
     args = parser.parse_args()
 

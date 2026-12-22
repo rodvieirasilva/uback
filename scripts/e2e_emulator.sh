@@ -2,8 +2,12 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/constants.sh
+source "$REPO_ROOT/scripts/lib/constants.sh"
+# shellcheck source=lib/emulator.sh
+source "$REPO_ROOT/scripts/lib/emulator.sh"
 AVD_NAME="${UBACK_AVD_NAME:-uback_test_avd}"
-SMB_PORT="${UBACK_E2E_SMB_PORT:-4455}"
+SMB_PORT="${UBACK_E2E_SMB_PORT:-$E2E_SMB_PORT_DEFAULT}"
 CHAOS_MODE="${UBACK_E2E_CHAOS:-0}"
 BACKEND_SMB_PORT="$SMB_PORT"
 if [[ "$CHAOS_MODE" == "1" ]]; then
@@ -13,7 +17,7 @@ SMB_USER="testuser"
 SMB_PASS="testpass"
 SMB_SHARE="safe"
 SMB_BASE_PATH="local/phone"
-PKG="uback.rodvieirasilva.github.io"
+PKG="$APP_ID"
 
 STARTED_EMULATOR=0
 EMU_PID=""
@@ -62,11 +66,7 @@ cleanup() {
     fi
   fi
   if [[ -n "${ASSET:-}" ]]; then
-    if [[ -f "${ASSET_BACKUP:-}" ]]; then
-      cp "$ASSET_BACKUP" "$ASSET"
-    else
-      rm -f "$ASSET"
-    fi
+    restore_defaults_asset
   fi
   rm -rf "$TMP_DIR"
   exit "$exit_code"
@@ -74,20 +74,13 @@ cleanup() {
 trap cleanup EXIT
 
 ensure_emulator() {
-  EMU_SERIAL="$(adb devices | awk 'NR>1 && $2=="device" && $1 ~ /^emulator-/ {print $1; exit}')"
+  EMU_SERIAL="$(find_serial)"
   if [[ -z "$EMU_SERIAL" ]]; then
     bash "$REPO_ROOT/scripts/ensure_avd.sh"
     echo "==> Starting headless Android Emulator ($AVD_NAME)..."
-    emulator -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim \
-      -gpu swiftshader_indirect -no-snapshot-save >"$TMP_DIR/emulator.log" 2>&1 &
-    EMU_PID=$!
+    start_headless "$TMP_DIR/emulator.log"
     STARTED_EMULATOR=1
-
-    for _ in $(seq 1 90); do
-      EMU_SERIAL="$(adb devices | awk 'NR>1 && $2=="device" && $1 ~ /^emulator-/ {print $1; exit}')"
-      [[ -n "$EMU_SERIAL" ]] && break
-      sleep 2
-    done
+    EMU_SERIAL="$(wait_for_serial 90)"
     if [[ -z "$EMU_SERIAL" ]]; then
       echo "ERROR: Emulator did not come online:" >&2
       tail -n 40 "$TMP_DIR/emulator.log" >&2
@@ -95,12 +88,7 @@ ensure_emulator() {
     fi
   fi
 
-  adb -s "$EMU_SERIAL" wait-for-device
-  for _ in $(seq 1 120); do
-    [[ "$(adb -s "$EMU_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]] && break
-    sleep 2
-  done
-  adb -s "$EMU_SERIAL" shell input keyevent 82 >/dev/null 2>&1 || true
+  wait_for_boot "$EMU_SERIAL" 120
 
   # Wait until Android FUSE /storage/emulated/0 storage is fully mounted and writable
   for _ in $(seq 1 60); do
@@ -122,9 +110,9 @@ ensure_emulator() {
 }
 
 start_smb_server() {
-  echo "==> Starting local S3-compatible server on 0.0.0.0:9009..."
+  echo "==> Starting local S3-compatible server on 0.0.0.0:$E2E_S3_PORT..."
   PYTHONUNBUFFERED=1 python3 "$REPO_ROOT/scripts/e2e_s3_server.py" \
-    --host 0.0.0.0 --port 9009 --dir "$S3_ROOT" \
+    --host 0.0.0.0 --port "$E2E_S3_PORT" --dir "$S3_ROOT" \
     >"$TMP_DIR/s3server.log" 2>&1 &
   S3_PID=$!
 
@@ -171,7 +159,7 @@ start_smb_server() {
 push_file() {
   local src="$1"
   local dst="$2"
-  for attempt in 1 2 3; do
+  for _ in 1 2 3; do
     if adb -s "$EMU_SERIAL" push "$src" "$dst" >/dev/null 2>&1; then
       return 0
     fi
@@ -247,7 +235,7 @@ seed_emulator_snapshots() {
   # 2. Seed synthetic SMS via Emulator telephony console
   adb -s "$EMU_SERIAL" emu sms send 5550101234 "UBack E2E SMS Payload" >/dev/null
   for _ in $(seq 1 15); do
-    if adb -s "$EMU_SERIAL" shell "content query --uri content://sms --projection body" 2>/dev/null | grep -q "UBack E2E SMS Payload"; then
+    if grep -q "UBack E2E SMS Payload" <<<"$(adb -s "$EMU_SERIAL" shell "content query --uri content://sms --projection body" 2>/dev/null)"; then
       break
     fi
     sleep 1
@@ -258,49 +246,25 @@ seed_emulator_snapshots() {
   adb -s "$EMU_SERIAL" shell "content insert --uri content://call_log/calls --bind number:s:5550109876 --bind date:l:1700000000000 --bind duration:i:42 --bind type:i:1" >/dev/null
 }
 
-grant_permissions() {
-  adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES >/dev/null 2>&1 || true
-  adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO >/dev/null 2>&1 || true
-  adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_MEDIA_AUDIO >/dev/null 2>&1 || true
-  adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
-  adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_CONTACTS >/dev/null 2>&1 || true
-  adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1 || true
-  adb -s "$EMU_SERIAL" shell pm grant "$PKG" android.permission.READ_CALL_LOG >/dev/null 2>&1 || true
-  adb -s "$EMU_SERIAL" shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
-}
-
 ensure_emulator
 start_smb_server
 seed_emulator_media
 seed_emulator_snapshots
 
-# Test-only key (never a real backup key): repeated pattern, not a secret literal.
-E2E_WA_FIXTURE_HEX="$(printf '0123456789abcdef%.0s' 1 2 3 4)"
-ASSET="$REPO_ROOT/android/src/main/assets/uback-defaults.json"
-ASSET_BACKUP="$TMP_DIR/uback-defaults.json.bak"
-if [[ -f "$ASSET" ]]; then cp "$ASSET" "$ASSET_BACKUP"; fi
+# Test-only key (never a real backup key): shared with e2e_seed_media.py.
+E2E_WA_FIXTURE_HEX="$E2E_WHATSAPP_FIXTURE_KEY"
+with_defaults_asset "$TMP_DIR/uback-defaults.json.bak"
 
 # E2E build defaults: the same values the old dart-defines injected. Written to
 # the gitignored asset, then restored by the cleanup trap.
-cat > "$TMP_DIR/e2e-config.toml" <<EOF
-[device]
-folder = "rodrigo"
-
-[[destinations]]
-type = "smb_nas"
-name = "E2E NAS"
-enabled = true
-host = "10.0.2.2"
-port = $SMB_PORT
-share = "$SMB_SHARE"
-base_path = "$SMB_BASE_PATH"
-username = "$SMB_USER"
-password = "$SMB_PASS"
-domain = ""
-
-[whatsapp]
-backup_key_64 = "$E2E_WA_FIXTURE_HEX"
-EOF
+sed \
+  -e "s|@SMB_PORT@|$SMB_PORT|g" \
+  -e "s|@SMB_SHARE@|$SMB_SHARE|g" \
+  -e "s|@SMB_BASE_PATH@|$SMB_BASE_PATH|g" \
+  -e "s|@SMB_USER@|$SMB_USER|g" \
+  -e "s|@SMB_PASS@|$SMB_PASS|g" \
+  -e "s|@E2E_WA_FIXTURE_HEX@|$E2E_WA_FIXTURE_HEX|g" \
+  "$REPO_ROOT/scripts/e2e/fixtures/e2e-config.toml" >"$TMP_DIR/e2e-config.toml"
 python3 "$REPO_ROOT/scripts/parse_config.py" --config "$TMP_DIR/e2e-config.toml"
 
 cd "$REPO_ROOT/android"
@@ -316,7 +280,7 @@ fi
 adb -s "$EMU_SERIAL" install -r build/outputs/apk/debug/app-debug.apk
 adb -s "$EMU_SERIAL" install -r build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb -s "$EMU_SERIAL" shell pm clear "$PKG" >/dev/null 2>&1 || true
-grant_permissions
+grant_media_permissions "$EMU_SERIAL" "$PKG" snapshots
 
 # Emulator only: the phone is never targeted by the instrumented run.
 OUTPUT="$(adb -s "$EMU_SERIAL" shell am instrument -w \

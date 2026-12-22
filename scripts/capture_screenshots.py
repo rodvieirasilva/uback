@@ -10,7 +10,9 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PKG = "uback.rodvieirasilva.github.io"
+from lib import constants
+
+PKG = constants.APP_ID
 ACTIVITY = f"{PKG}/.MainActivity"
 
 

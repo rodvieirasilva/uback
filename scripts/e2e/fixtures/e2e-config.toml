@@ -1,0 +1,19 @@
+# E2E build defaults, rendered by scripts/e2e_emulator.sh (@TOKENS@ substituted).
+# Written to the gitignored native defaults asset by parse_config.py.
+[device]
+folder = "rodrigo"
+
+[[destinations]]
+type = "smb_nas"
+name = "E2E NAS"
+enabled = true
+host = "10.0.2.2"
+port = @SMB_PORT@
+share = "@SMB_SHARE@"
+base_path = "@SMB_BASE_PATH@"
+username = "@SMB_USER@"
+password = "@SMB_PASS@"
+domain = ""
+
+[whatsapp]
+backup_key_64 = "@E2E_WA_FIXTURE_HEX@"
