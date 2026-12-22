@@ -254,6 +254,13 @@ private fun SourcesCard(
                 onClick = onSelectAll,
                 modifier = Modifier.testTag(TestKeys.PRESET_EVERYTHING),
             ) { Text("Everything") }
+            // Saved selections are one tap away on the Backup page too.
+            for (selection in state.savedSelections) {
+                TextButton(
+                    onClick = { onStateChange(state.copy(enabledSources = selection.sourceIds)) },
+                    modifier = Modifier.testTag(TestKeys.selectionPreset(selection.id)),
+                ) { Text(selection.name) }
+            }
         }
         var savingSelection by remember { mutableStateOf(false) }
         OutlinedButton(

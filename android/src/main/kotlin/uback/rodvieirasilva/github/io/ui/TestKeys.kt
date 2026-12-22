@@ -43,6 +43,7 @@ object TestKeys {
 
     fun selectionRow(id: String): String = "selection_row_$id"
 
+    fun selectionPreset(id: String): String = "selection_preset_$id"
     fun sourceRow(id: String): String = "source_row_$id"
     fun sourceChevron(id: String): String = "source_chevron_$id"
     fun sourceCheckbox(id: String): String = "source_checkbox_$id"
