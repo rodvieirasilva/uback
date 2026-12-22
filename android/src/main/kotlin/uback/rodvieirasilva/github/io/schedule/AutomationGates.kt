@@ -13,3 +13,10 @@ data class AutomationGates(
         batteryFloorPercent = batteryFloorPercent.coerceIn(0, 100),
     )
 }
+
+/**
+ * The home SSID to show: an explicitly saved value always wins, but a blank
+ * saved value falls back to the build default compiled from `[schedule]`.
+ */
+internal fun resolveHomeSsid(saved: String?, buildDefault: String): String =
+    saved?.trim()?.takeIf { it.isNotBlank() } ?: buildDefault

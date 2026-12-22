@@ -14,4 +14,13 @@ class BackupControllerProgressTest {
         assertEquals("Preparing", progress["destination"])
         assertEquals("", progress["currentFile"])
     }
+
+    @Test
+    fun `cancelled progress leaves the scanning state`() {
+        val progress = cancelledProgress()
+
+        assertEquals("cancelled", progress["state"])
+        assertEquals("cancelled", progress["stage"])
+        assertEquals("", progress["destination"])
+    }
 }

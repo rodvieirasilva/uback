@@ -3,8 +3,11 @@ package uback.rodvieirasilva.github.io.backup
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,13 +73,7 @@ class BackupController(
             message.value = "A backup is already running"
             return false
         }
-        chainScope.launch {
-            try {
-                runChain()
-            } finally {
-                chainInFlight.set(false)
-            }
-        }
+        launchChain { runChain() }
         return true
     }
 
@@ -94,14 +91,35 @@ class BackupController(
             message.value = "A backup is already running"
             return false
         }
-        chainScope.launch {
+        launchChain { runChain(payloads = pending) }
+        return true
+    }
+
+    /**
+     * Runs [block] on the process-wide scope and remembers the job so [stop]
+     * can cancel discovery before the foreground service claims the run.
+     */
+    private fun launchChain(block: suspend () -> Unit) {
+        // LAZY registers the job before it can finish and clear itself.
+        val job = chainScope.launch(start = CoroutineStart.LAZY) {
             try {
-                runChain(payloads = pending)
+                block()
             } finally {
+                releaseChainJob(coroutineContext[Job])
+            }
+        }
+        synchronized(chainLock) { chainJob = job }
+        job.start()
+    }
+
+    /** Clears the slot only when [job] is still the registered chain. */
+    private fun releaseChainJob(job: Job?) {
+        synchronized(chainLock) {
+            if (chainJob === job) {
+                chainJob = null
                 chainInFlight.set(false)
             }
         }
-        return true
     }
 
     /**
@@ -128,6 +146,9 @@ class BackupController(
             try {
                 discoverItems(state)
             } catch (t: Throwable) {
+                // A cancel already showed the cancelled state in stop(); never
+                // overwrite a newer run's progress with an idle event.
+                if (t is CancellationException) throw t
                 BackupSessionBus.emit(BackupSessionBus.idleState())
                 throw t
             }
@@ -235,8 +256,28 @@ class BackupController(
     }
 
     fun stop() {
-        BackupSessionBus.requestCancel()
-        sendAction(BackupForegroundService.ACTION_STOP)
+        if (BackupSessionBus.isRunning.get()) {
+            BackupSessionBus.requestCancel()
+            sendAction(BackupForegroundService.ACTION_STOP)
+            return
+        }
+        // Scanning has not reached the service yet: cancelling the chain job is
+        // the only way to stop discovery, and it frees the run slot.
+        val job = synchronized(chainLock) {
+            chainJob.also {
+                chainJob = null
+                chainInFlight.set(false)
+            }
+        }
+        if (job == null && BackupSessionBus.latestEvent["stage"] != "scanning") return
+        job?.cancel()
+        if (BackupSessionBus.isRunning.get()) {
+            // The service claimed the run while discovery was finishing.
+            BackupSessionBus.requestCancel()
+            sendAction(BackupForegroundService.ACTION_STOP)
+        } else {
+            BackupSessionBus.emit(cancelledProgress())
+        }
     }
 
     fun deviceFolder(state: AppState): String =
@@ -263,6 +304,12 @@ class BackupController(
         /** Outlives any one screen, so the destination chain keeps going. */
         val chainScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val chainInFlight = AtomicBoolean(false)
+
+        /** Guards the [chainJob] hand-off between a finishing chain and [stop]. */
+        val chainLock = Any()
+
+        @Volatile
+        var chainJob: Job? = null
     }
 }
 
@@ -275,6 +322,14 @@ internal fun scanningProgress(): Map<String, Any?> = mapOf(
     "stage" to "scanning",
     "currentFile" to "",
     "destination" to "Preparing",
+)
+
+/** The event shown after cancelling discovery, before any service ran. */
+internal fun cancelledProgress(): Map<String, Any?> = mapOf(
+    "state" to "cancelled",
+    "stage" to "cancelled",
+    "currentFile" to "",
+    "destination" to "",
 )
 
 private fun DiscoveredMediaItem.toPayload() = BackupItemPayload(

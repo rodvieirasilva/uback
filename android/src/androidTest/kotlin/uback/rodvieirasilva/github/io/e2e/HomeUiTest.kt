@@ -14,6 +14,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uback.rodvieirasilva.github.io.ui.TestKeys
 import uback.rodvieirasilva.github.io.MainActivity
+import uback.rodvieirasilva.github.io.settings.AppPreferences
+import uback.rodvieirasilva.github.io.settings.SavedSelection
 
 /** Compose UI smoke test: the native screens render and navigate. */
 @RunWith(AndroidJUnit4::class)
@@ -83,5 +85,39 @@ class HomeUiTest {
         // Restore the default ("All") so the test leaves no state behind.
         compose.onNodeWithTag(field).performClick()
         compose.onNodeWithTag(TestKeys.retentionOption("other", 0)).performClick()
+    }
+
+    @Test
+    fun tenSavedSelectionsStayBoundedAndTheBackupDialogIsNameOnly() {
+        val prefs = AppPreferences(compose.activity)
+        val previous = prefs.load().savedSelections
+        try {
+            val seeded = (1..10).map { index ->
+                SavedSelection.create("Selection $index", setOf("camera.images"))!!
+            }
+            prefs.save(prefs.load().copy(savedSelections = seeded))
+            // Reload the activity so it picks up the seeded preferences.
+            compose.activityRule.scenario.recreate()
+
+            compose.onNodeWithText("Settings").performClick()
+            compose.onNodeWithTag(TestKeys.SELECTIONS_CARD).performScrollTo().assertExists()
+            compose.onNodeWithTag(TestKeys.selectionRow("sel.selection-1"))
+                .performScrollTo().assertExists()
+            // Collapsed by default: row 10 is not composed at all.
+            compose.onNodeWithTag(TestKeys.selectionRow("sel.selection-10")).assertDoesNotExist()
+            compose.onNodeWithTag(TestKeys.SHOW_ALL_SELECTIONS)
+                .performScrollTo().performClick()
+            compose.onNodeWithTag(TestKeys.selectionRow("sel.selection-10"))
+                .performScrollTo().assertExists()
+
+            compose.onNodeWithText("Backup").performClick()
+            compose.onNodeWithTag(TestKeys.SAVE_SELECTION).performScrollTo().performClick()
+            compose.onNodeWithTag(TestKeys.SAVE_SELECTION_NAME).assertExists()
+            // The dialog only asks for a name; it never lists saved selections.
+            compose.onNodeWithText("Selection 1").assertDoesNotExist()
+            compose.onNodeWithText("Cancel").performClick()
+        } finally {
+            prefs.save(prefs.load().copy(savedSelections = previous))
+        }
     }
 }

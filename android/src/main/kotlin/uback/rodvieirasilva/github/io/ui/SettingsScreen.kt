@@ -86,7 +86,6 @@ fun SettingsScreen(
 
         SelectionsCard(
             selections = state.savedSelections,
-            enabledSources = state.enabledSources,
             referencedSelectionIds = referencedSelectionIds,
             onChange = { onStateChange(state.copy(savedSelections = it)) },
             onApply = { onStateChange(state.copy(enabledSources = it)) },

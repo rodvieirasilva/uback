@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,10 +34,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,7 @@ import uback.rodvieirasilva.github.io.source.SourcePresets
 import uback.rodvieirasilva.github.io.formatBytes
 import uback.rodvieirasilva.github.io.formatDuration
 import uback.rodvieirasilva.github.io.settings.AppState
+import uback.rodvieirasilva.github.io.settings.SavedSelection
 import uback.rodvieirasilva.github.io.ui.components.ActionRow
 import uback.rodvieirasilva.github.io.ui.components.EmptyState
 import uback.rodvieirasilva.github.io.ui.components.ErrorText
@@ -89,8 +91,8 @@ fun BackupScreen(
     val selectedCount = effectiveEnabled.sumOf { countOf(stats, it) }
     val selectedBytes = effectiveEnabled.sumOf { bytesOf(stats, it) }
     val scanning = progress["state"] == "running" && progress["stage"] == "scanning"
-    // Scanning has not claimed the run slot yet: keep the start action (its
-    // guard explains a run is in flight) instead of offering pause/stop.
+    // Scanning already shows the run controls (stop cancels discovery) but the
+    // service has not claimed the run yet, so there is nothing to pause.
     val running = (progress["state"] as? String) in setOf("running", "paused") && !scanning
     val needsPermission = permissions["hasMedia"] != true || permissions["hasAllFiles"] != true
 
@@ -133,6 +135,7 @@ fun BackupScreen(
         RunCard(
             state = state,
             onStateChange = onStateChange,
+            scanning = scanning,
             running = running,
             progress = progress,
             message = message,
@@ -252,6 +255,32 @@ private fun SourcesCard(
                 modifier = Modifier.testTag(TestKeys.PRESET_EVERYTHING),
             ) { Text("Everything") }
         }
+        var savingSelection by remember { mutableStateOf(false) }
+        OutlinedButton(
+            onClick = { savingSelection = true },
+            enabled = state.enabledSources.isNotEmpty(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(TestKeys.SAVE_SELECTION),
+        ) { Text("Save current selection") }
+        if (savingSelection) {
+            SaveSelectionDialog(
+                onDismiss = { savingSelection = false },
+                onSave = { name ->
+                    SavedSelection.create(name, state.enabledSources)?.let { created ->
+                        onStateChange(
+                            state.copy(
+                                savedSelections = SavedSelection.upsert(
+                                    state.savedSelections,
+                                    created,
+                                ),
+                            ),
+                        )
+                    }
+                    savingSelection = false
+                },
+            )
+        }
     }
 }
 
@@ -259,6 +288,7 @@ private fun SourcesCard(
 private fun RunCard(
     state: AppState,
     onStateChange: (AppState) -> Unit,
+    scanning: Boolean,
     running: Boolean,
     progress: Map<String, Any?>,
     message: String?,
@@ -303,31 +333,48 @@ private fun RunCard(
         }
         InfoText("Files and MB take the oldest items first; days keeps the most recent ones.")
         if (state.limitType != BackupLimit.TYPE_ALL) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(UbackSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = state.limitValue.toString(),
-                    onValueChange = { text ->
-                        text.toIntOrNull()?.let { onStateChange(state.copy(limitValue = it)) }
-                    },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .width(120.dp)
-                        .testTag(TestKeys.LIMIT_VALUE),
-                )
-                InfoText(BackupLimit.unit(state.limitType))
-            }
+            OutlinedTextField(
+                value = state.limitValue.toString(),
+                onValueChange = { text ->
+                    text.toIntOrNull()?.let { onStateChange(state.copy(limitValue = it)) }
+                },
+                singleLine = true,
+                label = { Text("Limit") },
+                suffix = { Text(BackupLimit.unit(state.limitType)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(TestKeys.LIMIT_VALUE),
+            )
         }
-        if (running) {
+        if (scanning) {
+            // Discovery is already running: stop must be reachable, but pause
+            // has nothing to act on until the service claims the run.
+            ActionRow {
+                OutlinedButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.testTag(TestKeys.PAUSE_RUN),
+                ) { Text("Pause (scanning)") }
+                OutlinedButton(
+                    onClick = onStop,
+                    modifier = Modifier.testTag(TestKeys.STOP_RUN),
+                ) { Text("Stop") }
+            }
+        } else if (running) {
             val paused = progress["state"] == "paused"
             ActionRow {
-                OutlinedButton(onClick = { if (paused) onResume() else onPause() }) {
+                OutlinedButton(
+                    onClick = { if (paused) onResume() else onPause() },
+                    modifier = Modifier.testTag(TestKeys.PAUSE_RUN),
+                ) {
                     Text(if (paused) "Resume" else "Pause")
                 }
-                OutlinedButton(onClick = onStop) { Text("Stop") }
+                OutlinedButton(
+                    onClick = onStop,
+                    modifier = Modifier.testTag(TestKeys.STOP_RUN),
+                ) { Text("Stop") }
             }
         } else {
             var confirmCrop by remember { mutableStateOf(false) }

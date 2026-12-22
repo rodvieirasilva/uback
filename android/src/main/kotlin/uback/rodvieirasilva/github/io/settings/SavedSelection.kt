@@ -25,6 +25,10 @@ data class SavedSelection(
             return SavedSelection(id = "sel.$slug", name = clean, sourceIds = sourceIds)
         }
 
+        /** Adds [selection], replacing any earlier entry with the same id. */
+        fun upsert(selections: List<SavedSelection>, selection: SavedSelection): List<SavedSelection> =
+            selections.filterNot { it.id == selection.id } + selection
+
         fun fromJson(raw: JSONObject): SavedSelection? {
             val id = raw.optString("id").trim()
             val name = raw.optString("name").trim()

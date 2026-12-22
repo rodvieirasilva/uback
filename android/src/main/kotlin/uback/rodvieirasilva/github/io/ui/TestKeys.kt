@@ -14,12 +14,20 @@ object TestKeys {
     const val PRESET_GALLERY = "preset_gallery"
     const val PRESET_GALLERY_CHATS = "preset_gallery_chats"
     const val PRESET_EVERYTHING = "preset_everything"
+    const val SAVE_SELECTION = "save_selection"
+    const val SAVE_SELECTION_NAME = "save_selection_name"
+    const val SAVE_SELECTION_CONFIRM = "save_selection_confirm"
 
     const val MODE_COPY = "mode_copy"
     const val MODE_CROP = "mode_crop"
     const val LIMIT_VALUE = "limit_value"
     const val START_RUN = "start_run"
+    const val PAUSE_RUN = "pause_run"
+    const val STOP_RUN = "stop_run"
     const val RETRY_ERRORS = "retry_errors"
+
+    const val SELECTIONS_CARD = "selections_card"
+    const val SHOW_ALL_SELECTIONS = "show_all_selections"
 
     const val ADD_DESTINATION = "add_destination"
     const val RETENTION = "retention"
@@ -32,6 +40,8 @@ object TestKeys {
     const val CHARGING_ONLY = "charging_only"
     const val HOME_SSID = "home_ssid"
     const val BATTERY_FLOOR = "battery_floor"
+
+    fun selectionRow(id: String): String = "selection_row_$id"
 
     fun sourceRow(id: String): String = "source_row_$id"
     fun sourceChevron(id: String): String = "source_chevron_$id"

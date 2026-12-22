@@ -31,7 +31,7 @@ class ScheduleController(
                 gates.value = AutomationGates(
                     wifiOnly = config.wifiOnly,
                     chargingOnly = config.chargingOnly,
-                    homeSsid = config.homeSsid.orEmpty(),
+                    homeSsid = resolveHomeSsid(config.homeSsid, prefs.homeSsidDefault),
                     batteryFloorPercent = config.batteryFloorPercent,
                     galleryAutoSync = config.galleryAutoSync,
                 )
