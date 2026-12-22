@@ -113,8 +113,10 @@ class HomeUiTest {
             compose.onNodeWithText("Backup").performClick()
             compose.onNodeWithTag(TestKeys.SAVE_SELECTION).performScrollTo().performClick()
             compose.onNodeWithTag(TestKeys.SAVE_SELECTION_NAME).assertExists()
-            // The dialog only asks for a name; it never lists saved selections.
-            compose.onNodeWithText("Selection 1").assertDoesNotExist()
+            compose.onNodeWithTag(TestKeys.SAVE_SELECTION_CONFIRM).assertExists()
+            // Saved selections are presets on the page behind the dialog,
+            // never rows or chips inside it.
+            compose.onNodeWithTag(TestKeys.selectionRow("sel.selection-1")).assertDoesNotExist()
             compose.onNodeWithText("Cancel").performClick()
         } finally {
             prefs.save(prefs.load().copy(savedSelections = previous))
